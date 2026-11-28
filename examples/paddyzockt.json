@@ -1,0 +1,228 @@
+{
+  "schema": "teamspeak-forge-template/v1",
+  "name": "PaddyZockt Network",
+  "server_name": "📡 PaddyZockt.fun Network",
+  "allow_temporary_channels": false,
+  "groups": [
+    "🛡️ Administrator",
+    "🔨 Moderator",
+    "🎧 Community Member",
+    "🌱 Newcomer",
+    "🤖 Bot",
+    "🎥 Stream Guest",
+    "🔒 Private Access"
+  ],
+  "channels": [
+    {
+      "id": "channel_0",
+      "name": "[cspacer]📡 PADDYZOCKT.FUN NETWORK",
+      "description": "Willkommen im Netz. Hier verbinden sich Pixel, Menschen und Chaos.",
+      "parent": null,
+      "access": "public",
+      "category": true
+    },
+    {
+      "id": "channel_1",
+      "name": "🛰️ UPLINK",
+      "description": "",
+      "parent": null,
+      "access": "public",
+      "category": true
+    },
+    {
+      "id": "channel_2",
+      "name": "» Gateway «",
+      "description": "Alle Verbindungen starten hier. AFK? Bleib trotzdem.",
+      "parent": null,
+      "access": "public",
+      "default": true
+    },
+    {
+      "id": "channel_3",
+      "name": "» AFK Node «",
+      "description": "Verbindung aktiv. Nutzer nicht.",
+      "parent": "channel_1",
+      "access": "public",
+      "muted": true
+    },
+    {
+      "id": "channel_4",
+      "name": "🎮 GAMING SECTOR",
+      "description": "",
+      "parent": null,
+      "access": "public",
+      "category": true
+    },
+    {
+      "id": "channel_5",
+      "name": "▸ Public Server",
+      "description": "Offen für alle. Randoms willkommen, Toxizität nicht.",
+      "parent": "channel_4",
+      "access": "public"
+    },
+    {
+      "id": "channel_6",
+      "name": "▸ Private Lobby",
+      "description": "Nur für geladene Gäste.",
+      "parent": "channel_4",
+      "access": "restricted",
+      "allowed_groups": [
+        "Server Admin",
+        "🛡️ Administrator",
+        "🔨 Moderator",
+        "🔒 Private Access"
+      ]
+    },
+    {
+      "id": "channel_7",
+      "name": "▸ Ranked Zone",
+      "description": "Fokus. Kein Smalltalk. Nur Siege.",
+      "parent": "channel_4",
+      "access": "public"
+    },
+    {
+      "id": "channel_8",
+      "name": "▸ Casual Mode",
+      "description": "Entspannt zocken ohne Druck.",
+      "parent": "channel_4",
+      "access": "public"
+    },
+    {
+      "id": "channel_9",
+      "name": "🎥 BROADCAST TOWER",
+      "description": "",
+      "parent": null,
+      "access": "public",
+      "category": true
+    },
+    {
+      "id": "channel_10",
+      "name": "▸ LIVE ON AIR 🔴",
+      "description": "Paddy streamt gerade. Leise bitte!",
+      "parent": "channel_9",
+      "access": "public"
+    },
+    {
+      "id": "channel_11",
+      "name": "▸ Recording",
+      "description": "YouTube wird gebaut. Nicht stören.",
+      "parent": "channel_9",
+      "access": "restricted",
+      "allowed_groups": [
+        "Server Admin",
+        "🛡️ Administrator",
+        "🔨 Moderator",
+        "🎥 Stream Guest"
+      ]
+    },
+    {
+      "id": "channel_12",
+      "name": "▸ Co-Stream Booth",
+      "description": "Kollaboration läuft. Zutritt nur mit Invite.",
+      "parent": "channel_9",
+      "access": "restricted",
+      "allowed_groups": [
+        "Server Admin",
+        "🛡️ Administrator",
+        "🔨 Moderator",
+        "🎥 Stream Guest"
+      ]
+    },
+    {
+      "id": "channel_13",
+      "name": "▸ Cutting Room",
+      "description": "Nachbearbeitung & Planung.",
+      "parent": "channel_9",
+      "access": "public"
+    },
+    {
+      "id": "channel_14",
+      "name": "💬 SOCIAL HUB",
+      "description": "",
+      "parent": null,
+      "access": "public",
+      "category": true
+    },
+    {
+      "id": "channel_15",
+      "name": "▸ Lounge",
+      "description": "Reden, lachen, Unsinn erzählen.",
+      "parent": "channel_14",
+      "access": "public"
+    },
+    {
+      "id": "channel_16",
+      "name": "▸ Late Night",
+      "description": "Nur für die, die um 3 Uhr noch wach sind.",
+      "parent": "channel_14",
+      "access": "public"
+    },
+    {
+      "id": "channel_17",
+      "name": "▸ Musikbox 🎵",
+      "description": "Bot läuft. Requests willkommen.",
+      "parent": "channel_14",
+      "access": "public"
+    },
+    {
+      "id": "channel_18",
+      "name": "🔧 SYSTEM CORE",
+      "description": "",
+      "parent": null,
+      "access": "public",
+      "category": true
+    },
+    {
+      "id": "channel_19",
+      "name": "▸ Admin Terminal",
+      "description": "Restricted Access. Du weißt wer du bist.",
+      "parent": "channel_18",
+      "access": "restricted",
+      "allowed_groups": [
+        "Server Admin",
+        "🛡️ Administrator"
+      ]
+    },
+    {
+      "id": "channel_20",
+      "name": "▸ Staff Only",
+      "description": "Wenn du fragst ob du rein darfst – nein.",
+      "parent": "channel_18",
+      "access": "restricted",
+      "allowed_groups": [
+        "Server Admin",
+        "🛡️ Administrator",
+        "🔨 Moderator"
+      ]
+    },
+    {
+      "id": "channel_21",
+      "name": "📁 ARCHIV",
+      "description": "",
+      "parent": null,
+      "access": "public",
+      "category": true
+    },
+    {
+      "id": "channel_22",
+      "name": "▸ /dev/null",
+      "description": "Was hier landet, existiert nicht mehr.",
+      "parent": "channel_21",
+      "access": "public"
+    }
+  ],
+  "group_grants": {
+    "🛡️ Administrator": [
+      "🔨 Moderator",
+      "🎧 Community Member",
+      "🌱 Newcomer",
+      "🤖 Bot",
+      "🎥 Stream Guest",
+      "🔒 Private Access"
+    ],
+    "🔨 Moderator": [
+      "🎧 Community Member",
+      "🌱 Newcomer"
+    ]
+  }
+}

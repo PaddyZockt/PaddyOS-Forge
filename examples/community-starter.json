@@ -1,0 +1,25 @@
+{
+  "schema": "teamspeak-forge-template/v1",
+  "name": "Community Starter",
+  "description": "Beispiel für einen öffentlichen Community-Server.",
+  "groups": [
+    "Community Member",
+    "Moderator"
+  ],
+  "channels": [
+    {
+      "id": "welcome",
+      "name": "Willkommen",
+      "description": "Ankommen und miteinander sprechen.",
+      "parent": null,
+      "access": "public"
+    },
+    {
+      "id": "lounge",
+      "name": "Lounge",
+      "description": "Gemeinsam Zeit verbringen.",
+      "parent": null,
+      "access": "public"
+    }
+  ]
+}

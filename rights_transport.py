@@ -1,0 +1,42 @@
+"""A narrow write allowlist for configuration/ACL operations, not arbitrary Query."""
+
+def validate_write(command,fields):
+    if command not in {'channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','channeledit','clientmove','servergroupaddperm','channeldelete','servergroupdel','channelmove'}:return
+    if command in ('channeladdperm','channelclientaddperm','clientaddperm'):
+        target={'channeladdperm':{'cid'},'channelclientaddperm':{'cid','cldbid'},'clientaddperm':{'cldbid'}}[command]
+        keys=target|{'permsid','permvalue'}|({'permskip'} if command=='clientaddperm' else set())
+        if set(fields)!=keys:raise ValueError('Nicht erlaubte Rechteparameter.')
+        allowed={'channeladdperm':{'i_channel_join_power':{0},'i_channel_needed_join_power':range(0,2147483648),'i_channel_needed_talk_power':range(0,2147483648)},
+                 'channelclientaddperm':{'i_channel_join_power':range(0,2147483648),'i_client_talk_power':{0},'b_client_set_flag_talker':{0}},
+                 'clientaddperm':{'b_channel_create_temporary':{0},'i_group_member_add_power':{0,10,20,30,40,50},'i_group_member_remove_power':{0}}}[command]
+        if fields['permsid'] not in allowed or type(fields['permvalue']) is not int or fields['permvalue'] not in allowed[fields['permsid']]:
+            raise ValueError('Nicht erlaubtes Recht oder Rechtewert.')
+        if command=='clientaddperm' and fields['permskip']!=1:raise ValueError('Skip muss explizit gesetzt sein.')
+        for key in target:
+            if not str(fields[key]).isdigit() or int(fields[key])<1:raise ValueError('Ungültige Rechteziel-ID.')
+    elif command=='servergroupaddperm':
+        from management import GROUP_PERMISSIONS
+        allowed=GROUP_PERMISSIONS|{'i_group_needed_member_add_power','i_group_needed_member_remove_power','i_group_needed_modify_power'}
+        if set(fields)!={'sgid','permsid','permvalue','permnegated','permskip'} or fields['permsid'] not in allowed or type(fields['permvalue']) is not int or not 0<=fields['permvalue']<=2147483647 or fields['permnegated']!=0 or fields['permskip'] not in (0,1) or not str(fields['sgid']).isdigit() or int(fields['sgid'])<1:
+            raise ValueError('Unsupported group permission parameters.')
+        if fields['permskip'] and not (fields['permsid']=='b_channel_create_temporary' and fields['permvalue']==0):raise ValueError('Skip is only supported for temporary-channel denial.')
+        if fields['permsid'].startswith('b_') and fields['permvalue'] not in (0,1):raise ValueError('Boolean permission must be 0 or 1.')
+        if fields['permsid'] in ('i_group_needed_member_add_power','i_group_needed_member_remove_power','i_group_needed_modify_power') and fields['permvalue']>100:raise ValueError('Unsupported delegation threshold.')
+    elif command=='channelmove':
+        if set(fields)!={'cid','cpid'} or not str(fields['cid']).isdigit() or int(fields['cid'])<1 or not str(fields['cpid']).isdigit() or int(fields['cpid'])<0:
+            raise ValueError('Invalid channel move.')
+    elif command in ('channeldelete','servergroupdel'):
+        key='cid' if command=='channeldelete' else 'sgid'
+        if set(fields)!={key,'force'} or type(fields['force']) is not int or fields['force']!=0 or not str(fields[key]).isdigit() or int(fields[key])<1:
+            raise ValueError('Only explicit non-cascading deletion is supported.')
+    elif command=='serveredit':
+        if set(fields)!={'virtualserver_name'} or not isinstance(fields['virtualserver_name'],str) or not 1<=len(fields['virtualserver_name'])<=128:
+            raise ValueError('Nur Servername erlaubt.')
+    elif command=='clientedit':
+        if set(fields)!={'clid','client_is_talker'} or fields['client_is_talker']!=0 or not str(fields['clid']).isdigit():
+            raise ValueError('Nur Rücksetzen des Online-Sprecherstatus erlaubt.')
+    elif command=='channeledit':
+        allowed={'cid','channel_name','channel_description','channel_needed_talk_power','channel_maxclients','channel_flag_default','channel_flag_maxclients_unlimited','cpid'}
+        if not set(fields)<=allowed or 'cid' not in fields:raise ValueError('Nicht erlaubte Channeleinstellung.')
+        for key,values in {'channel_needed_talk_power':{0,2147483647},'channel_maxclients':{0,-1},'channel_flag_default':{1},'channel_flag_maxclients_unlimited':{0,1},'cpid':{0}}.items():
+            if key in fields and (type(fields[key]) is not int or fields[key] not in values):raise ValueError('Nicht erlaubter Channelwert.')

@@ -1,0 +1,31 @@
+Erstelle eine TeamSpeak-Servervorlage für TeamSpeak Forge. Frage zuerst nach Serverzweck, Sprache, Gruppen, Channelstruktur, Beschreibungen und gewünschten Zugängen. Frage konkret nach Standardchannel, AFK, Kategorien, privaten Bereichen und temporären Channels. Erfinde keine fehlenden Sicherheitsentscheidungen.
+Gib danach ausschließlich JSON ohne Markdown aus. Schema: teamspeak-forge-template/v1.
+Erlaubte oberste Felder: schema, name, description (optional), server_name (optional), allow_temporary_channels (optional bool), groups (Liste eindeutiger Gruppennamen, max. 100), group_grants (optional: Objekt Rolle -> Liste vergebbarer Gruppen; Rollen und Ziele aus groups, keine Selbstvergabe, niemals Server Admin; nur explizit gewünschte Vergaben; Entzug bleibt geschützten Ownern vorbehalten), channels (1-200 Objekte).
+Channel: id (eindeutig, Kleinbuchstaben/Ziffern/_/-, beginnt mit Buchstabe, max. 48), name (global eindeutig, max. 128 Zeichen), description (optional, max. 2048), parent (null oder ID eines vorher definierten Channels), access (public/restricted), allowed_groups (nur bei restricted, nicht leer; Gruppen aus groups oder Server Admin), default/muted/category (optional bool). Maximal ein default, öffentlich, keine Kategorie, parent null. Keine Steuerzeichen. Keine unbekannten Felder.
+Keine Befehle, Skripte, Zugangsdaten, Hostnamen oder API-Schlüssel einfügen. Die Vorlage ist eine Sollbeschreibung, keine Erlaubnis für Liveänderungen. Die vollständige Setup-Vorschau plant Struktur, Servername, Beschreibungen, Standardstatus, Stummschaltung, Kategorien und unterstützte Rechte gemeinsam. Managed-Zugänge werden benutzerbezogen gesetzt und benötigen für spätere Gruppenwechsel einen laufenden Abgleich; das Tool verlangt hierfür eine ausdrückliche Bestätigung. Vorlagenimport allein führt nichts aus. Ein Abgleich kann im geöffneten Manager laufen; ein dauerhaft laufender Serverdienst muss separat eingerichtet werden. Ohne Abgleich bleiben zuletzt gespeicherte Zugänge bestehen. Sichtbarkeit und vollständige Administrationsprofile sind noch nicht umgesetzt. Explizite group_grants werden separat geplant; nicht geschachtelte Vergabemengen werden blockiert.
+Beispiel:
+{
+  "schema": "teamspeak-forge-template/v1",
+  "name": "Community Starter",
+  "description": "Beispiel für einen öffentlichen Community-Server.",
+  "groups": [
+    "Community Member",
+    "Moderator"
+  ],
+  "channels": [
+    {
+      "id": "welcome",
+      "name": "Willkommen",
+      "description": "Ankommen und miteinander sprechen.",
+      "parent": null,
+      "access": "public"
+    },
+    {
+      "id": "lounge",
+      "name": "Lounge",
+      "description": "Gemeinsam Zeit verbringen.",
+      "parent": null,
+      "access": "public"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+[Unit]
+Description=TeamSpeak Forge ACL checker (dry-run by default)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tsforge
+Group=tsforge
+WorkingDirectory=/opt/teamspeak-forge
+EnvironmentFile=/etc/teamspeak-forge/query.env
+ExecStart=/opt/teamspeak-forge/.venv/bin/python /opt/teamspeak-forge/acl_service.py --config /etc/teamspeak-forge/acl.json --state-dir /var/lib/teamspeak-forge --watch
+Restart=no
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/teamspeak-forge
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
