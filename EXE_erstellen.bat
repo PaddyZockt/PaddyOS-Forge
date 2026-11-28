@@ -7,10 +7,10 @@ if errorlevel 1 goto fail
 if errorlevel 1 goto fail
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 if errorlevel 1 goto fail
-.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --windowed --name TeamSpeakForge manager.py
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --windowed --name PaddyOSForge --icon assets\paddyos.ico --add-data "assets;assets" manager.py
 if errorlevel 1 goto fail
 .venv\Scripts\python.exe -m pip freeze > build-dependencies.txt
-echo Fertig: dist\TeamSpeakForge\TeamSpeakForge.exe
+echo Fertig: dist\PaddyOSForge\PaddyOSForge.exe
 pause
 exit /b 0
 :fail

@@ -1,4 +1,4 @@
-# TeamSpeak Forge 0.8.1
+# PaddyOS Forge 0.9.0
 
 > **Entwicklungsfassung / work in progress.** Noch nicht erfolgreich an einem echten Server abgenommen – nur mit einem Testserver verwenden.
 > Inoffizielles Projekt, nicht mit TeamSpeak Systems verbunden. Lizenz: [MIT](LICENSE).
@@ -20,6 +20,10 @@ The Setup preview / Apply setup buttons now use one transaction:
 Existing extra groups/channels are preserved. Ordinary private channels are made joinable with unlimited capacity after access restrictions are set; the schema does not support custom capacities. Group creation does not invent a full Administrator/Moderator profile. Explicit `group_grants` describe assignment rights only; unrelated visibility, kick/ban and other undeclared privileges are not inferred.
 
 The built-in Paddy template passes an end-to-end simulated-server test, including starting from missing objects, recovering partial creation and applying without remaining plan differences. This is not a real TeamSpeak acceptance certificate.
+
+## Desktop app
+
+`py -3 manager.py` opens the app. **Einrichten** guides through four steps: connect and pick the owner group, choose a template, preview (read-only), apply after a confirmation. Progress, remaining time and a log are shown below. Passwords are never saved.
 
 ## Layout, team profiles and speed
 
@@ -47,7 +51,7 @@ Temporary-channel denial is also placed on current non-Owner server groups to co
 ## Run / build
 
 - Python: `python manager.py` after installing `requirements.txt`.
-- Windows build: run `EXE_erstellen.bat` and keep the complete generated `dist/TeamSpeakForge` folder. The build runs the test suite before PyInstaller.
+- Windows build: run `EXE_erstellen.bat` and keep the complete generated `dist/PaddyOSForge` folder. The build runs the test suite before PyInstaller.
 - This archive is source, not a prebuilt Windows executable.
 
 Start with Dry-Run enabled. Activate the intended template, create Setup preview, save it with Save setup plan, and run Apply setup in Dry-Run mode first. See `ACCEPTANCE.md`.

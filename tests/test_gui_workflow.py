@@ -24,7 +24,7 @@ class DesktopWorkflowTests(unittest.TestCase):
         self.app=manager.Manager();self.errors=[]
         self.app.report_callback_exception=lambda *args:self.errors.append(str(args))
         self.app.dialogs.showerror=lambda *a,**kw:self.errors.append(str(a))
-        self.app.input_dialogs.askstring=lambda *a,**kw:'SETUP+SYNC'
+        self.answer=True;self.app.dialogs.askyesno=lambda *a,**kw:self.answer
         self.app.update()
     def tearDown(self):
         for job in self.app.tk.call('after','info'):self.app.after_cancel(job)
@@ -40,8 +40,10 @@ class DesktopWorkflowTests(unittest.TestCase):
         self.app.show_setup_plan();self.wait()
         self.assertEqual(self.app.plan[1]['format'],'teamspeak-forge-full-setup/v1')
     def check_complete_paddy_setup_from_ui_including_dry_run(self):
-        self.prepare();self.app.apply_setup();self.wait();self.assertFalse(self.q.writes)
-        self.app.dry.set(False);self.app.apply_setup();self.wait()
+        self.prepare();self.app.dry.set(True);self.app.apply_setup();self.wait();self.assertFalse(self.q.writes)
+        self.app.dry.set(False);self.answer=False;self.app.apply_setup();self.wait();self.assertFalse(self.q.writes)
+        self.answer=True;self.app.keep_sync.set(True);self.app.apply_setup();self.wait()
+        self.assertIn('Fertig',self.app.progress_label.cget('text'));self.assertEqual(float(self.app.progress.cget('value')),100)
         self.assertEqual(self.q.server_name,paddy()['server_name']);self.assertTrue(self.app.sync_enabled.get())
         self.assertIsNotNone(self.app.sync_context)
         self.assertTrue(list(Path(self.tmp.name).glob('backups/pre_full_setup_*.json')))
@@ -50,9 +52,17 @@ class DesktopWorkflowTests(unittest.TestCase):
         self.app.theme_choice.set('Light');self.app.change_theme();self.app.update()
         self.assertEqual((self.app.language,self.app.mode),('en','light'))
         self.app.manage();self.app.update();self.assertFalse(self.errors)
-        self.assertTrue(self.app.dry.get());self.assertFalse(self.app.sync_enabled.get())
+        self.assertFalse(self.app.sync_enabled.get())
+        self.app.lang_choice.set('Deutsch');self.app.change_language()
+    def check_connect_selects_owner_group(self):
+        self.app.host.set('test');self.app.password.set('not-a-production-password')
+        self.app.connect_server();self.wait()
+        self.assertEqual(self.app.protected_ids,('6',));self.assertIn('Verbunden',self.app.connection_text.get())
+        for page in self.app.pages:self.app.show_page(page);self.app.update()
+        for step in range(4):self.app.show_step(step);self.app.update()
+        self.assertNotIn('not-a-production-password',(Path(self.tmp.name)/'preferences.json').read_text(encoding='utf-8'))
     def check_dry_run_prevents_live_background_changes_after_setup(self):
-        self.prepare();self.app.dry.set(False);self.app.apply_setup();self.wait()
+        self.prepare();self.app.dry.set(False);self.app.keep_sync.set(True);self.app.apply_setup();self.wait()
         from rights import JOIN
         private=next(g['sgid'] for g in self.q.groups if g['name']=='Private Access')
         channel=next(c['cid'] for c in self.q.channels if c['channel_name']=='▸ Private Lobby')
@@ -64,5 +74,6 @@ class DesktopWorkflowTests(unittest.TestCase):
 
     def test_full_desktop_acceptance(self):
         self.check_language_theme_and_management_dialog_open()
+        self.check_connect_selects_owner_group()
         self.check_complete_paddy_setup_from_ui_including_dry_run()
         self.check_dry_run_prevents_live_background_changes_after_setup()

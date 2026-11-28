@@ -4,6 +4,11 @@ import weakref
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
+import theme
+from version import VERSION
+
+ASSETS = Path(__file__).resolve().parent / 'assets'
+SIDEBAR_WIDTH = 190
 
 EN = {
 'Übersicht':'Overview','Einrichtung':'Setup','Backups':'Backups','Werkzeuge':'Tools',
@@ -67,68 +72,125 @@ class Preferences:
         tmp.replace(self.path)
 
 class Desktop:
+    """Fensteraufbau wie bei PaddyOS Studio: Seitenleiste links, Statuszeile oben, Seite rechts."""
+
+    PAGES = (('setup', 'Einrichten'), ('check', 'Prüfen'), ('backups', 'Backups'), ('tools', 'Werkzeuge'))
+
     def tr(self,text):return translate(text,self.language)
+
     def build_desktop(self):
         self.language=self.preferences.data.get('language','de')
         if self.language not in ('de','en'):self.language='de'
         self.mode=self.preferences.data.get('theme','dark')
-        if self.mode not in ('light','dark'):self.mode='dark'
+        if self.mode not in ('light','dark','system'):self.mode='dark'
         self.ui_labels=[]
         self.status=LocalizedVar(self,self.status.get())
         self.snapshot_info=LocalizedVar(self,self.snapshot_info.get())
         self.dashboard=LocalizedVar(self,self.dashboard.get())
-        self.fingerprint=tk.StringVar();self.dry=tk.BooleanVar(value=True);self.auto=tk.BooleanVar(value=False)
+        self.fingerprint=tk.StringVar();self.dry=tk.BooleanVar(value=False);self.auto=tk.BooleanVar(value=False)
         self.sync_enabled=tk.BooleanVar(value=False)
         self.template_name=tk.StringVar(value=self.active_template['name'])
-        outer=ttk.Frame(self,padding=24);outer.pack(fill='both',expand=True)
-        head=ttk.Frame(outer);head.pack(fill='x',pady=(0,18))
-        ttk.Label(head,text='TeamSpeak Forge',style='Title.TLabel').pack(side='left')
-        self.lang_choice=tk.StringVar(value='Deutsch' if self.language=='de' else 'English')
-        lang=ttk.Combobox(head,textvariable=self.lang_choice,values=('Deutsch','English'),state='readonly',width=10)
-        lang.pack(side='right',padx=6);lang.bind('<<ComboboxSelected>>',self.change_language)
-        self.theme_choice=tk.StringVar(value='Dark' if self.mode=='dark' else 'Light')
-        theme=ttk.Combobox(head,textvariable=self.theme_choice,values=('Light','Dark'),state='readonly',width=8)
-        theme.pack(side='right',padx=6);theme.bind('<<ComboboxSelected>>',self.change_theme)
-        self.label(outer,'Entwicklungsfassung · Serveränderungen zuerst prüfen',style='Muted.TLabel').pack(anchor='w',pady=(0,14))
-        conn=ttk.LabelFrame(outer,padding=14);self.bind_text(conn,'Verbindung');conn.pack(fill='x')
-        for col,(name,var,width) in enumerate([('Host',self.host,25),('SSH-Port',self.port,8),('Server-ID',self.sid,8),('Benutzer',self.user,18),('Passwort',self.password,20)]):
-            self.label(conn,name).grid(row=0,column=col,sticky='w',padx=5)
-            ttk.Entry(conn,textvariable=var,width=width,show='•' if name=='Passwort' else '').grid(row=1,column=col,sticky='ew',padx=5,pady=(5,10))
-        conn.columnconfigure(0,weight=1)
-        self.label(conn,'SSH-Fingerprint (optional)').grid(row=2,column=0,sticky='w',padx=5)
-        ttk.Entry(conn,textvariable=self.fingerprint).grid(row=2,column=1,columnspan=4,sticky='ew',padx=5)
-        controls=ttk.Frame(outer);controls.pack(fill='x',pady=14)
-        check=ttk.Checkbutton(controls,variable=self.dry);self.bind_text(check,'Dry-Run: keine Änderungen');check.pack(side='left');self.dry_control=check
-        sync=ttk.Checkbutton(controls,variable=self.sync_enabled,command=self.toggle_policy_sync)
-        self.bind_text(sync,'Gruppenabgleich im Live-Modus während Forge geöffnet ist');sync.pack(side='left',padx=16)
-        ttk.Label(controls,textvariable=self.template_name,style='Muted.TLabel').pack(side='right')
-        notebook=ttk.Notebook(outer);notebook.pack(fill='both',expand=True)
-        pages={}
-        for name in ('Übersicht','Einrichtung','Backups','Werkzeuge'):
-            page=ttk.Frame(notebook,padding=16);notebook.add(page,text=self.tr(name));pages[name]=page
-        self.notebook=notebook;self.page_names=list(pages)
-        def buttons(page,items):
+        saved=self.preferences.data.get('connection')
+        if isinstance(saved,dict):
+            for key,variable in (('host',self.host),('port',self.port),('sid',self.sid),('user',self.user)):
+                if isinstance(saved.get(key),str):variable.set(saved[key])
+        self.palette=self._palette()
+        theme.apply(self,theme.palette(self.mode))
+
+        side=ttk.Frame(self,style='Side.TFrame',padding=(10,16,10,12),width=SIDEBAR_WIDTH)
+        side.pack(side='left',fill='y');side.pack_propagate(False)
+        self.divider=tk.Frame(self,width=1,background=self.palette['border']);self.divider.pack(side='left',fill='y')
+        area=ttk.Frame(self);area.pack(side='left',fill='both',expand=True)
+
+        brand=ttk.Frame(side,style='Side.TFrame');brand.pack(fill='x',padx=4,pady=(0,20))
+        try:
+            self.logo_image=tk.PhotoImage(master=self,file=str(ASSETS/'logo.png'))
+            ttk.Label(brand,image=self.logo_image,style='Side.TLabel').pack(side='left')
+        except tk.TclError:
+            ttk.Label(brand,text='P',style='Side.TLabel').pack(side='left')
+        names=ttk.Frame(brand,style='Side.TFrame');names.pack(side='left',padx=(10,0))
+        ttk.Label(names,text='PaddyOS',style='Side.TLabel').pack(anchor='w')
+        ttk.Label(names,text='Forge',style='Side.Muted.TLabel').pack(anchor='w')
+
+        self.nav_buttons={}
+        def nav(parent,key,name):
+            button=ttk.Button(parent,style='SideNav.TButton',command=lambda:self.show_page(key))
+            self.bind_text(button,name);button.pack(fill='x',pady=1);self.nav_buttons[key]=button
+        for key,name in self.PAGES:nav(side,key,name)
+        foot=ttk.Frame(side,style='Side.TFrame');foot.pack(side='bottom',fill='x')
+        ttk.Label(foot,text='Version '+VERSION,style='Side.Muted.TLabel').pack(anchor='w',padx=12,pady=(0,6))
+        nav(foot,'settings','Einstellungen')
+
+        statusbar=ttk.Frame(area,padding=(theme.PAD_WINDOW,12,theme.PAD_WINDOW,0));statusbar.pack(fill='x')
+        self.connection_text=LocalizedVar(self,'○ Nicht verbunden')
+        self.connection_status=ttk.Label(statusbar,textvariable=self.connection_text,style='Muted.TLabel');self.connection_status.pack(side='left')
+        ttk.Label(statusbar,textvariable=self.template_name,style='Muted.TLabel').pack(side='right')
+        self.status_line=ttk.Label(area,textvariable=self.status,style='Muted.TLabel',wraplength=900,padding=(theme.PAD_WINDOW,4,theme.PAD_WINDOW,10))
+        self.status_line.pack(side='bottom',fill='x')
+        self.page_holder_spacing=(theme.PAD_WINDOW,8,theme.PAD_WINDOW,0)
+        holder=ttk.Frame(area,padding=(theme.PAD_WINDOW,8,theme.PAD_WINDOW,0));holder.pack(fill='both',expand=True)
+        self.pages={key:ttk.Frame(holder) for key,_ in self.PAGES+(('settings',''),)}
+
+        def buttons(page,items,columns=3):
             row=ttk.Frame(page);row.pack(fill='x',pady=(0,12))
             for i,(name,fn) in enumerate(items):
-                btn=ttk.Button(row,command=fn);self.bind_text(btn,name);btn.grid(row=i//3,column=i%3,sticky='ew',padx=(0,8),pady=4)
-                row.columnconfigure(i%3,weight=1)
+                btn=ttk.Button(row,command=fn);self.bind_text(btn,name);btn.grid(row=i//columns,column=i%columns,sticky='ew',padx=(0,8),pady=4)
+                row.columnconfigure(i%columns,weight=1)
                 if name=='Live-Diagnose starten':self.live_btn=btn
                 if name=='Bericht speichern':self.save_btn=btn;btn.configure(state='disabled')
-        buttons(pages['Übersicht'],[('Live-Diagnose starten',self.start_live),('JSON-Bericht öffnen',self.open_report),('Bericht speichern',self.save_report)])
-        treeframe=ttk.Frame(pages['Übersicht']);treeframe.pack(fill='both',expand=True)
+
+        page=self.pages['check'];self.heading(page,'Server prüfen')
+        buttons(page,[('Live-Diagnose starten',self.start_live),('JSON-Bericht öffnen',self.open_report),('Bericht speichern',self.save_report)])
+        ttk.Label(page,textvariable=self.dashboard,style='Muted.TLabel').pack(anchor='w',pady=(0,8))
+        treeframe=ttk.Frame(page);treeframe.pack(fill='both',expand=True)
         self.tree=ttk.Treeview(treeframe,columns=('status','bereich','befund'),show='headings')
-        for key,label,width in [('status','Status',100),('bereich','Bereich',150),('befund','Befund',650)]:
+        for key,label,width in [('status','Status',100),('bereich','Bereich',150),('befund','Befund',520)]:
             self.tree.heading(key,text=self.tr(label));self.tree.column(key,width=width,stretch=key=='befund')
         self.tree.pack(side='left',fill='both',expand=True)
         scroll=ttk.Scrollbar(treeframe,command=self.tree.yview);scroll.pack(side='right',fill='y');self.tree.configure(yscrollcommand=scroll.set)
-        buttons(pages['Einrichtung'],[('Vorlagen / KI-Import',self.template_editor),('Setup-Vorschau',self.show_setup_plan),('Setup ausführen',self.apply_setup),('Rechte-Vorschau',self.preview_rights),('Setup-Plan speichern',self.save_setup_plan),('Rechteplan speichern',self.save_rights_plan),('Native Rechte prüfen',self.check_native),('Serverdienst vorbereiten',self.export_acl_service)])
-        self.label(pages['Einrichtung'],'Nicht geprüft bedeutet: Die tatsächliche Rechtewirkung ist noch offen.',style='Muted.TLabel').pack(anchor='w')
-        buttons(pages['Backups'],[('Backup erstellen',self.start_backup),('Backup prüfen',self.check_backup),('Wiederherstellen …',self.restore)])
-        ttk.Label(pages['Backups'],textvariable=self.snapshot_info,wraplength=850).pack(anchor='w')
-        buttons(pages['Werkzeuge'],[('Sicherheitsdiagnose vollständig',self.full_diagnosis),('Verwaltung …',self.manage),('Benutzer / Gruppen / Channels',self.show_inventory),('Protokoll öffnen',self.show_log),('Fehlerdetails speichern',self.save_failure_report)])
-        ttk.Label(outer,textvariable=self.status,style='Muted.TLabel',wraplength=1050).pack(side='bottom',anchor='w',fill='x',pady=(10,3),before=notebook)
-        ttk.Label(outer,textvariable=self.dashboard,style='Muted.TLabel').pack(side='bottom',anchor='w',fill='x',before=notebook)
+
+        page=self.pages['backups'];self.heading(page,'Backups')
+        buttons(page,[('Backup erstellen',self.start_backup),('Backup prüfen',self.check_backup),('Wiederherstellen …',self.restore)])
+        ttk.Label(page,textvariable=self.snapshot_info,wraplength=800,style='Muted.TLabel').pack(anchor='w')
+
+        page=self.pages['tools'];self.heading(page,'Werkzeuge')
+        buttons(page,[('Sicherheitsdiagnose vollständig',self.full_diagnosis),('Verwaltung …',self.manage),('Benutzer / Gruppen / Channels',self.show_inventory),
+                      ('Rechte-Vorschau',self.preview_rights),('Rechteplan speichern',self.save_rights_plan),('Native Rechte prüfen',self.check_native),
+                      ('Serverdienst vorbereiten',self.export_acl_service),('Protokoll öffnen',self.show_log),('Fehlerdetails speichern',self.save_failure_report)])
+        sync=ttk.Checkbutton(page,variable=self.sync_enabled,command=self.toggle_policy_sync)
+        self.bind_text(sync,'Gruppenabgleich im Live-Modus während Forge geöffnet ist');sync.pack(anchor='w',pady=4)
+        self.label(page,'Nicht geprüft bedeutet: Die tatsächliche Rechtewirkung ist noch offen.',style='Muted.TLabel').pack(anchor='w')
+
+        page=self.pages['settings'];self.heading(page,'Einstellungen')
+        self.label(page,'Sprache',style='Muted.TLabel').pack(anchor='w')
+        self.lang_choice=tk.StringVar(value='Deutsch' if self.language=='de' else 'English')
+        lang=ttk.Combobox(page,textvariable=self.lang_choice,values=('Deutsch','English'),state='readonly',width=16)
+        lang.pack(anchor='w',pady=(4,12));lang.bind('<<ComboboxSelected>>',self.change_language)
+        self.label(page,'Ansicht',style='Muted.TLabel').pack(anchor='w')
+        self.theme_choice=tk.StringVar(value=self.mode.title())
+        chooser=ttk.Combobox(page,textvariable=self.theme_choice,values=('Dark','Light','System'),state='readonly',width=16)
+        chooser.pack(anchor='w',pady=(4,12));chooser.bind('<<ComboboxSelected>>',self.change_theme)
+        dry=ttk.Checkbutton(page,variable=self.dry,command=self.refresh_wizard)
+        self.bind_text(dry,'Testlauf: nichts am Server ändern');dry.pack(anchor='w')
+
+        self.build_wizard(self.pages['setup'])
+        self.show_page('setup');self.show_step(0)
         self.apply_theme()
+
+    def heading(self,parent,text):
+        self.label(parent,text,style='Title.TLabel').pack(anchor='w',pady=(0,8))
+
+    def show_page(self,key):
+        for name,page in self.pages.items():
+            page.pack_forget()
+            if name in self.nav_buttons:self.nav_buttons[name].configure(style='Selected.SideNav.TButton' if name==key else 'SideNav.TButton')
+        self.pages[key].pack(fill='both',expand=True);self.current_page=key
+        # Auf „Einrichten“ steht der Status bereits beim Fortschrittsbalken.
+        if key=='setup':
+            self.status_line.pack_forget();self.pages[key].pack_configure(pady=(0,14))
+        else:
+            self.status_line.pack(side='bottom',fill='x',before=self.pages[key].master)
+
     def bind_text(self,widget,text):
         self.ui_labels.append((widget,text));widget.configure(text=self.tr(text))
     def label(self,parent,text,**kwargs):
@@ -137,39 +199,26 @@ class Desktop:
         self.language='en' if self.lang_choice.get()=='English' else 'de'
         self.preferences.save(language=self.language)
         for widget,text in self.ui_labels:widget.configure(text=self.tr(text))
-        for index,name in enumerate(self.page_names):self.notebook.tab(index,text=self.tr(name))
         for key,name in [('status','Status'),('bereich','Bereich'),('befund','Befund')]:self.tree.heading(key,text=self.tr(name))
-        for var in (self.status,self.snapshot_info,self.dashboard):var.refresh()
+        self.template_tree.heading('#0',text=self.tr('Channel'));self.template_tree.heading('access',text=self.tr('Zugang'))
+        for var in (self.status,self.snapshot_info,self.dashboard,self.connection_text):var.refresh()
+        self.refresh_wizard()
         for window in self.winfo_children():
             if isinstance(window,tk.Toplevel):localize_window(self,window)
     def change_theme(self,event=None):
         self.mode=self.theme_choice.get().lower();self.preferences.save(theme=self.mode);self.apply_theme()
+    def _palette(self):
+        colors=theme.palette(self.mode)
+        return dict(colors,bg=colors['background'],panel=colors['surface'],fg=colors['foreground'])
     def apply_theme(self):
-        dark=self.mode=='dark';bg='#15191f' if dark else '#f4f6f8';panel='#20262e' if dark else '#ffffff';fg='#eef2f6' if dark else '#202731';muted='#a9b4c1' if dark else '#536173';accent='#a52b3b'
-        self.palette=dict(bg=bg,panel=panel,fg=fg)
-        s=ttk.Style(self);s.theme_use('clam')
-        s.configure('.',background=bg,foreground=fg,font=('Segoe UI',10))
-        s.configure('TFrame',background=bg);s.configure('TLabel',background=bg,foreground=fg)
-        s.configure('Title.TLabel',font=('Segoe UI',24,'bold'));s.configure('Muted.TLabel',foreground=muted)
-        s.configure('TButton',background=panel,foreground=fg,padding=(14,10),borderwidth=0)
-        s.map('TButton',background=[('active',accent)],foreground=[('disabled',muted),('active','#ffffff')])
-        s.configure('TEntry',fieldbackground=panel,foreground=fg,insertcolor=fg,padding=6)
-        s.configure('TCombobox',fieldbackground=panel,background=panel,foreground=fg,padding=5)
-        s.map('TCombobox',fieldbackground=[('readonly',panel)],foreground=[('readonly',fg)])
-        s.configure('TNotebook',background=bg,borderwidth=0);s.configure('TNotebook.Tab',padding=(18,10),background=panel)
-        s.map('TNotebook.Tab',background=[('selected',accent)],foreground=[('selected','#ffffff')],
-              padding=[('selected',(18,10)),('!selected',(18,10))],
-              expand=[('selected',(0,0,0,0)),('!selected',(0,0,0,0))])
-        s.configure('Treeview',background=panel,fieldbackground=panel,foreground=fg,rowheight=32,borderwidth=0)
-        s.configure('Treeview.Heading',background=bg,foreground=muted,padding=8)
-        s.map('Treeview',background=[('selected',accent)],foreground=[('selected','#ffffff')])
-        self.configure(background=bg)
-        self.option_add('*TCombobox*Listbox.background',panel)
-        self.option_add('*TCombobox*Listbox.foreground',fg)
-        for tag,color in [('FEHLER','#ff7b86' if dark else '#a32020'),('ABWEICHUNG','#efc56b' if dark else '#926000'),('OK','#67d6a0' if dark else '#1e7145')]:self.tree.tag_configure(tag,foreground=color)
+        self.palette=self._palette();colors=theme.palette(self.mode)
+        theme.apply(self,colors);theme.style_titlebar(self,colors)
+        self.divider.configure(background=colors['border'])
+        theme.style_text(self.log_box,colors,console=True)
+        for tag,color in [('FEHLER',colors['danger']),('ABWEICHUNG',colors['warning']),('OK',colors['success'])]:self.tree.tag_configure(tag,foreground=color)
+        self.refresh_wizard()
         for window in self.winfo_children():
             if isinstance(window,tk.Toplevel):localize_window(self,window)
-        self.option_add('*Text.background',panel);self.option_add('*Text.foreground',fg);self.option_add('*Text.insertBackground',fg)
 
 EN.update({
 'Ziel geändert':'Target changed','Plan veraltet':'Outdated plan','Vorgang läuft':'Operation in progress',
@@ -275,3 +324,18 @@ EN.update({'Gruppenabgleich im Live-Modus während Forge geöffnet ist':'Reconci
 EN.update({'Einstellungen für die vollständige Setup-Vorschau:':'Settings for full template setup preview:', 'Die serverbezogene Setup-Vorschau prüft Schutzregeln und plant die vollständige Einrichtung. Managed-Zugänge benötigen laufenden Abgleich.':'The server-specific setup preview checks safeguards and plans the complete configuration. Managed access requires ongoing reconciliation.'})
 
 EN.update({'Setup-Plan speichern':'Save setup plan'})
+
+EN.update({'Einrichten':'Set up','Prüfen':'Check','Einstellungen':'Settings','Server einrichten':'Set up server','Server prüfen':'Check server',
+'1  Verbinden':'1  Connect','2  Vorlage':'2  Template','3  Vorschau':'3  Preview','4  Einrichten':'4  Apply',
+'Adresse des Servers':'Server address','Das Passwort wird nicht gespeichert.':'The password is not saved.','Verbinden':'Connect','Weiter':'Next',
+'Welche Gruppe ist deine Owner-Gruppe?':'Which group is your owner group?','Ihre Rechte und Mitglieder werden geschützt.':'Its permissions and members are protected.',
+'PaddyZockt-Vorlage':'PaddyZockt template','Einfaches Beispiel':'Simple example','Bearbeiten / KI-Import':'Edit / AI import','KI-Prompt kopieren':'Copy AI prompt',
+'Zugang':'Access','öffentlich':'public','Überschrift / Trennlinie':'heading / divider','Vorschau erstellen':'Create preview','Dabei wird nur gelesen.':'This only reads.',
+'Plan speichern':'Save plan','Details anzeigen':'Show details','Noch keine Vorschau für diese Vorlage.':'No preview for this template yet.','Erstelle zuerst eine Vorschau.':'Create a preview first.','Eingerichtet. Für weitere Änderungen eine neue Vorschau erstellen.':'Set up. Create a new preview for further changes.',
+'Gruppen und Channels neu anlegen':'Create groups and channels','Gruppen umbenennen':'Rename groups','Channels umbenennen oder ändern':'Rename or edit channels',
+'Channels verschieben':'Move channels','Channels sortieren':'Reorder channels','Gruppenrechte setzen':'Set group permissions','Zugangsrechte setzen':'Set access permissions',
+'Gruppenicons setzen':'Set group icons','Keine Blocker':'No blockers','Jetzt einrichten':'Set up now','Testlauf starten':'Start dry run',
+'Vor der ersten Änderung wird automatisch ein Backup erstellt.':'A backup is created automatically before the first change.',
+'Danach Rollenwechsel automatisch abgleichen, solange Forge offen ist':'Keep syncing role changes while Forge is open',
+'Testlauf: nichts am Server ändern':'Dry run: change nothing on the server','Protokoll anzeigen':'Show log','○ Nicht verbunden':'○ Not connected',
+'Server wird gelesen':'Reading server','Abschlussprüfung läuft':'Final check running','Verbinde …':'Connecting …','Verbunden.':'Connected.'})

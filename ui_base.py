@@ -8,8 +8,9 @@ from datetime import datetime
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+from version import VERSION
 
-APP = 'TeamSpeak Forge'
+APP = 'PaddyOS Forge'
 GROUPS = ['🛡️ Administrator', '🔨 Moderator', '🎧 Community Member', '🌱 Newcomer', '🤖 Bot', '🎥 Stream Guest', '🔒 Private Access']
 CHANNELS = [
     '[cspacer]📡 PADDYZOCKT.FUN NETWORK', '🛰️ UPLINK', '» Gateway «', '» AFK Node «',
@@ -107,7 +108,7 @@ def export_report(report, template=None):
     if template is not None:
         result["template"] = deepcopy(template)
     result['diagnostic_schema_version'] = 1
-    result['analyzer_version'] = '0.8.1'
+    result['analyzer_version'] = VERSION
     result['findings'] = [dict(status=a, area=b, message=c) for a,b,c in findings]
     result['summary'] = {
         'total': len(findings),
@@ -121,7 +122,7 @@ def export_report(report, template=None):
 class Manager(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(APP + ' · v0.8.1')
+        self.title(APP + ' · ' + VERSION)
         self.geometry('1080x760')
         self.minsize(780, 520)
         self.report = None

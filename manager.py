@@ -9,7 +9,11 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from ui_base import Manager as Base
-from desktop_ui import Desktop, Preferences, DialogProxy, localize_window
+from desktop_ui import Desktop, Preferences, DialogProxy, localize_window, ASSETS
+from wizard_ui import Wizard
+from wizard_model import ProgressQuery, describe_write, total_changes, format_duration
+from version import APP_NAME, VERSION
+import theme
 from error_report import report as failure_diagnostics
 from native_policy import analyze_native
 from full_setup import TemplateSetupWorkflow
@@ -26,7 +30,7 @@ from backup_core import load_snapshot
 
 DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()))) / 'PaddyZocktNetworkManager'
 
-class Manager(Desktop,Base):
+class Manager(Wizard,Desktop,Base):
     def __init__(self):
         DATA.mkdir(parents=True,exist_ok=True)
         self.audit=Audit(DATA/'audit.jsonl')
@@ -40,20 +44,20 @@ class Manager(Desktop,Base):
                 from template_model import validate
                 self.active_template=validate(saved)
             except (ValueError,TypeError,KeyError):pass
+        self.plan=None;self.rights_plan=None;self.owner_target=None;self.protected_ids=();self.sync_context=None
         super().__init__()
-        self.title('TeamSpeak Forge · v0.8.1 · Entwicklungsfassung')
-        self.geometry('1180x820')
-        self.minsize(1040,700)
+        self.title(f'{APP_NAME} · {VERSION} · Entwicklungsfassung')
+        width=min(1180,self.winfo_screenwidth()-48);height=min(860,self.winfo_screenheight()-100)
+        self.geometry(f'{width}x{height}')
+        self.minsize(min(980,width),min(700,height))
+        try:self.iconbitmap(str(ASSETS/'paddyos.ico'))
+        except tk.TclError:pass
         self.protocol('WM_DELETE_WINDOW',self.close_application)
-        self.plan=None
-        self.rights_plan=None
         self.failure_report=None
-        self.owner_target=None
-        self.protected_ids=()
-        self.sync_context=None
         self.after(15000,self.refresh_dashboard)
         self.after(60000,self.refresh_policy_sync)
-        self.status.set(self.tr('Bereit · Dry-Run aktiv'))
+        self.status.set('Bereit. Verbinde dich zuerst mit deinem Server.')
+        theme.style_titlebar(self,theme.palette(self.mode))
 
     def _ui(self):
         self.build_desktop()
@@ -85,7 +89,7 @@ class Manager(Desktop,Base):
         from copy import deepcopy
         selected_template=deepcopy(self.active_template)
         self.running=True
-        self.dry_control.configure(state='disabled')
+        self.dry_control.configure(state='disabled');self.connect_button.configure(state='disabled')
         self.status.set('Arbeite …')
         def worker():
             q=None;outcome=[]
@@ -97,16 +101,16 @@ class Manager(Desktop,Base):
                 result=job(q,Workflows(q,target,self.audit,selected_template))
                 outcome.append(('callback',(done,result)))
             except SetupFailure as exc:
-                outcome.append(('diagnostic_report',failure_diagnostics(exc,q,'0.8.1')))
+                outcome.append(('diagnostic_report',failure_diagnostics(exc,q,VERSION)))
                 outcome.append(('setup_failed',(str(exc.backup),exc.describe())))
             except Exception as exc:
-                outcome.append(('diagnostic_report',failure_diagnostics(exc,q,'0.8.1')))
+                outcome.append(('diagnostic_report',failure_diagnostics(exc,q,VERSION)))
                 outcome.append(('failure',f'{type(exc).__name__}: {exc}'))
             finally:
                 if q:
                     try:q.close()
                     except Exception as exc:
-                        outcome=[('diagnostic_report',failure_diagnostics(exc,q,'0.8.1')),('failure','Connection close failed after operation; reconnect and verify the result.')]
+                        outcome=[('diagnostic_report',failure_diagnostics(exc,q,VERSION)),('failure','Connection close failed after operation; reconnect and verify the result.')]
             for event in outcome:self.events.put(event)
         self.worker_thread=threading.Thread(target=worker,daemon=True)
         self.worker_thread.start()
@@ -142,23 +146,27 @@ class Manager(Desktop,Base):
                         reply['event'].set()
                 elif kind=='callback':
                     self.running=False
-                    self.dry_control.configure(state='normal')
+                    self.dry_control.configure(state='normal');self.connect_button.configure(state='normal')
                     fn,result=payload
                     try: fn(result)
                     except Exception as exc: self.dialogs.showerror('Anzeige',str(exc))
                 elif kind=='progress':
-                    if self.running:self.status.set(payload)
+                    if self.running:self.status.set(payload);self.on_reading(payload)
+                elif kind=='change':
+                    self.on_change(*payload)
                 elif kind=='diagnostic_report':
                     self.failure_report=payload
                 elif kind=='failure':
                     self.sync_enabled.set(False)
-                    self.running=False; self.dry_control.configure(state='normal'); self.status.set('Vorgang fehlgeschlagen')
+                    self.running=False; self.dry_control.configure(state='normal'); self.connect_button.configure(state='normal'); self.status.set('Vorgang fehlgeschlagen')
+                    self.finish_progress(False,'Vorgang fehlgeschlagen')
                     self.dialogs.showerror('Fehler',payload)
                 elif kind=='setup_failed':
                     self.sync_enabled.set(False)
                     self.running=False
-                    self.dry_control.configure(state='normal')
+                    self.dry_control.configure(state='normal');self.connect_button.configure(state='normal')
                     self.status.set('Setup fehlgeschlagen · Teiländerungen möglich')
+                    self.finish_progress(False,'Setup fehlgeschlagen · Teiländerungen möglich')
                     backup,details=payload
                     if self.dialogs.askyesno('Konfigurationsänderung fehlgeschlagen','Teiländerungen können vorhanden sein.\n'+details+'\nBackup: '+backup+'\n\nWiederherstellung vorbereiten? Es folgt eine gesonderte Bestätigung.'):
                         self.restore(backup)
@@ -219,7 +227,9 @@ class Manager(Desktop,Base):
         protected=self.protected_ids
         def done(result):
             target,plan=result;self.plan=(target,plan)
-            self.text_window('Setup-Vorschau / Soll-Ist',json.dumps(plan,ensure_ascii=False,indent=2))
+            self.preview_seconds=time.monotonic()-getattr(self,'preview_started',time.monotonic())
+            self.finish_progress(True,f'Vorschau fertig: {total_changes(plan)} Änderungen, {len(plan["blockers"])} Blocker.')
+            self.refresh_wizard()
             self.status.set('Vorschau erstellt. Vor Ausführung wird erneut validiert.')
         self.launch(lambda q,w:(w.target,TemplateSetupWorkflow(q,w.target,self.audit,w.template,protected,lambda msg:self.events.put(('progress',msg))).preview()),done)
 
@@ -232,28 +242,43 @@ class Manager(Desktop,Base):
         if target!=self.plan[0] or plan.get('template_sha256')!=digest(self.active_template):
             self.dialogs.showerror('Ziel geändert','Neue Vorschau erstellen.');return
         if plan['blockers']:self.dialogs.showerror('Setup','\n'.join(plan['blockers']));return
-        dry=self.dry.get();confirmation='';ack=False
+        dry=self.dry.get();confirmation='';ack=False;keep_sync=bool(self.keep_sync.get())
+        total=total_changes(plan)
         if not dry:
-            needs_sync=plan['requires_continuous_sync'];word='SETUP+SYNC' if needs_sync else 'APPLY'
-            message=(f'{target.host}:{target.port} · Server {target.sid}\n'
-                +('The complete template will be applied after a verified backup.\n' if self.language=='en' else 'Die vollständige Vorlage wird nach geprüftem Backup angewendet.\n'))
+            needs_sync=plan['requires_continuous_sync']
+            english=self.language=='en'
+            message=(f'{target.host}:{target.port} · Server {target.sid}\n\n'
+                +(f'{total} changes will be applied after a verified backup. Existing channels and groups are not deleted.'
+                  if english else f'{total} Änderungen werden nach einem geprüften Backup angewendet. Vorhandene Channels und Gruppen werden nicht gelöscht.'))
             if needs_sync:
-                message+=('Access uses individual ACLs. Automatic reconciliation starts while Forge is open and connected. Closing Forge stops reconciliation; later role changes remain unapplied until the next sync. No server service is installed.\n\n' if self.language=='en' else
-                    'Zugänge nutzen Benutzer-ACLs. Der automatische Abgleich startet, solange Forge geöffnet und verbunden ist. Nach dem Schließen werden spätere Gruppenwechsel erst beim nächsten Abgleich umgesetzt. Es wird kein Serverdienst installiert.\n\n')
-            answer=self.input_dialogs.askstring('Setup bestätigen',message+self.tr('Zur Bestätigung eingeben:')+' '+word,parent=self)
-            if answer!=word:return
+                message+='\n\n'+(('Role changes are synced while Forge stays open.' if english else 'Rollenwechsel werden abgeglichen, solange Forge geöffnet bleibt.') if keep_sync else
+                    ('Later role changes only take effect after another sync. No server service is installed.' if english else
+                     'Spätere Rollenwechsel wirken erst nach einem erneuten Abgleich. Es wird kein Serverdienst installiert.'))
+            if not self.dialogs.askyesno('Setup bestätigen',message+'\n\n'+self.tr('Jetzt wirklich einrichten?'),default='no',parent=self):return
             ack=needs_sync;confirmation=f'SETUP {target.host}:{target.port}/{target.sid}'
         backup=DATA/'backups'/('pre_full_setup_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.json');backup.parent.mkdir(exist_ok=True)
-        template=deepcopy(self.active_template);protected=tuple(plan['protected_ids'])
+        template=deepcopy(self.active_template);protected=tuple(plan['protected_ids']);started=time.monotonic()
         def done(result):
-            self.text_window('Setup-Dry-Run' if dry else 'Vorlagen-Setup · konfigurierte Werte geprüft',json.dumps(result,ensure_ascii=False,indent=2))
-            if not dry:
-                self.plan=None;self.rights_plan=(target,result['plan']['projected_rights'],protected,template)
-                if result['requires_continuous_sync']:
-                    self.sync_context=dict(target=target,template=template,protected=protected,uid=result['plan']['server_uid'])
-                    self.sync_enabled_snapshot=True;self.sync_enabled.set(True)
-            self.status.set('Dry-Run erfolgreich.' if dry else 'Setup erfolgreich, Soll-Ist-Abschlussprüfung bestanden.')
-        self.launch(lambda q,w:TemplateSetupWorkflow(q,w.target,self.audit,w.template,protected,lambda msg:self.events.put(('progress',msg))).apply(plan,backup,confirmation,dry,ack),done)
+            if dry:
+                self.finish_progress(True,'Testlauf erfolgreich: nichts wurde geändert.')
+                self.result_label.configure(text=self.tr('Testlauf erfolgreich: nichts wurde geändert.'))
+                self.status.set('Dry-Run erfolgreich.');return
+            self.plan=None;self.rights_plan=(target,result['plan']['projected_rights'],protected,template)
+            if result['requires_continuous_sync'] and keep_sync:
+                self.sync_context=dict(target=target,template=template,protected=protected,uid=result['plan']['server_uid'])
+                self.sync_enabled_snapshot=True;self.sync_enabled.set(True)
+            text=f'Fertig: {result["applied"]} Änderungen in {format_duration(time.monotonic()-started)}, eingestellte Werte geprüft.'
+            self.finish_progress(True,text,complete=True);self.finished=True;self.refresh_wizard()
+            self.result_label.configure(text=self.tr(text+' Bitte kurz im TeamSpeak ansehen.'))
+            self.status.set('Setup erfolgreich, Soll-Ist-Abschlussprüfung bestanden.')
+        self.result_label.configure(text='')
+        def job(q,w):
+            ProgressQuery(q,lambda command,fields,counts:self.events.put(('change',(describe_write(command,fields),counts))))
+            return TemplateSetupWorkflow(q,w.target,self.audit,w.template,protected,lambda msg:self.events.put(('progress',msg))).apply(plan,backup,confirmation,dry,ack)
+        self.progress_state=None if dry else dict(done=0,total=total,started=time.monotonic())
+        self.busy(True,'Server wird gelesen')
+        self.log_line('Testlauf …' if dry else 'Einrichtung gestartet …')
+        self.launch(job,done)
 
     def toggle_policy_sync(self):
         self.sync_enabled_snapshot=self.sync_enabled.get()
@@ -441,6 +466,7 @@ class Manager(Desktop,Base):
                     self.preferences.save(template=t)
                     self.template_name.set(t['name'])
                     self.status.set('Vorlage aktiv: '+t['name']+' · neue Setup-Vorschau erforderlich')
+                    self.refresh_wizard()
                     preview(t);win.destroy()
                 elif kind=='export':
                     path=filedialog.asksaveasfilename(defaultextension='.json',filetypes=[('JSON','*.json')],parent=win)
