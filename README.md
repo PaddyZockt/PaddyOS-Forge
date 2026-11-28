@@ -1,5 +1,8 @@
 # TeamSpeak Forge 0.8.1
 
+> **Entwicklungsfassung / work in progress.** Noch nicht erfolgreich an einem echten Server abgenommen – nur mit einem Testserver verwenden.
+> Inoffizielles Projekt, nicht mit TeamSpeak Systems verbunden. Lizenz: [MIT](LICENSE).
+
 Windows desktop manager for TeamSpeak 3 SSH ServerQuery. German/English interface, Light/Dark themes, declarative JSON templates, manual backups and protected object management.
 
 ## Complete template setup
