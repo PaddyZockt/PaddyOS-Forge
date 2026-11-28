@@ -93,11 +93,12 @@ class Manager(Desktop,Base):
                 q=Query(args[0],args[1],args[3],args[4],fingerprint=pin or None,
                         trust_handler=lambda h,p,k,f:self.host_trust.verify(h,p,k,f,self.confirm_host))
                 q.run('use',sid=args[2])
+                q.tune_throttle()
                 result=job(q,Workflows(q,target,self.audit,selected_template))
                 outcome.append(('callback',(done,result)))
             except SetupFailure as exc:
                 outcome.append(('diagnostic_report',failure_diagnostics(exc,q,'0.8.1')))
-                outcome.append(('setup_failed',str(exc.backup)))
+                outcome.append(('setup_failed',(str(exc.backup),exc.describe())))
             except Exception as exc:
                 outcome.append(('diagnostic_report',failure_diagnostics(exc,q,'0.8.1')))
                 outcome.append(('failure',f'{type(exc).__name__}: {exc}'))
@@ -158,8 +159,9 @@ class Manager(Desktop,Base):
                     self.running=False
                     self.dry_control.configure(state='normal')
                     self.status.set('Setup fehlgeschlagen · Teiländerungen möglich')
-                    if self.dialogs.askyesno('Konfigurationsänderung fehlgeschlagen','Teiländerungen können vorhanden sein.\nBackup: '+payload+'\n\nWiederherstellung vorbereiten? Es folgt eine gesonderte Bestätigung.'):
-                        self.restore(payload)
+                    backup,details=payload
+                    if self.dialogs.askyesno('Konfigurationsänderung fehlgeschlagen','Teiländerungen können vorhanden sein.\n'+details+'\nBackup: '+backup+'\n\nWiederherstellung vorbereiten? Es folgt eine gesonderte Bestätigung.'):
+                        self.restore(backup)
         except queue.Empty: pass
         self.after(150,self.poll)
 

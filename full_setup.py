@@ -2,14 +2,47 @@
 Managed ACL is an explicit mode. No hidden daemon installation or automatic rollback.
 """
 import copy
-from services import inventory, digest, Workflows, SetupFailure
+from services import inventory, digest, Workflows, SetupFailure, error_codes
 from template_model import validate
 from rights import collect, plan_rights, RightsWorkflow
+from profiles import PROFILES
+
+
+def order_operations(rows,template,channel_ids):
+    """Welche Channels muessen hinter welchen sortiert werden, damit die Vorlagenreihenfolge entsteht."""
+    if not template.get('ordered'):return []
+    result=[]
+    for parent in dict.fromkeys(c.get('parent') for c in template['channels']):
+        pid=channel_ids[parent] if parent else '0'
+        siblings=[r for r in rows if str(r['pid'])==pid]
+        # channel_order nennt den Vorgaenger (0 = ganz oben); daraus die aktuelle Kette bauen.
+        following={str(r.get('channel_order','')):str(r['cid']) for r in siblings}
+        chain=[];current='0'
+        while current in following and following[current] not in chain:
+            current=following[current];chain.append(current)
+        chain+=[str(r['cid']) for r in siblings if str(r['cid']) not in chain]
+        previous=None
+        for c in template['channels']:
+            if c.get('parent')!=parent:continue
+            cid=channel_ids[c['id']];index=chain.index(cid)
+            before=chain[index-1] if index else None
+            wanted=channel_ids[previous] if previous else None
+            if before!=wanted:
+                chain.remove(cid)
+                chain.insert(chain.index(wanted)+1 if wanted else 0,cid)
+                result.append(dict(channel=c['id'],after=previous))
+            previous=c['id']
+    return result
 
 
 def stable_structure(state):
     return dict(uid=state['uid'],groups=sorted((str(g['sgid']),g['name'],str(g['type'])) for g in state['groups']),
                 channels=sorted((str(c['cid']),str(c['pid']),c['channel_name']) for c in state['channels']))
+
+def closed(channel):
+    """Channels, die schon beim Anlegen nicht betretbar sein duerfen."""
+    return channel['access']=='restricted' or bool(channel.get('category') or channel.get('spacer'))
+
 
 class ProjectedQuery:
     """Read-only model for not-yet-created objects. Existing reads stay live.
@@ -40,10 +73,16 @@ class ProjectedQuery:
                 self.structure.append(dict(kind='group',name=name))
         for c in template['channels']:
             matches=channels.get(c['name'],[])
+            renamed=False
+            if not matches and c.get('rename_from'):
+                matches=channels.get(c['rename_from'],[]);renamed=bool(matches)
             if len(matches)>1:raise ValueError('Ambiguous channel name: '+c['name'])
             parent=self.channel_ids[c['parent']] if c['parent'] else '0'
             if matches:
                 existing=matches[0];cid=str(existing['cid'])
+                if renamed:
+                    self.edits.append(dict(channel=c['id'],fields=dict(channel_name=c['name'])))
+                    existing['channel_name']=c['name']
                 if str(existing['pid'])!=parent:
                     self.edits.append(dict(channel=c['id'],fields=dict(cpid=parent),parent=c['parent']))
                     existing['pid']=parent
@@ -53,9 +92,9 @@ class ProjectedQuery:
                 self.state['channels'].append(row)
                 self.created_channels[cid]=dict(cid=cid,pid=parent,channel_name=c['name'],
                     channel_description=c.get('description',''),channel_unique_identifier='projected-'+c['id'],
-                    channel_flag_default='0',channel_needed_talk_power='0',channel_flag_maxclients_unlimited='0' if c['access']=='restricted' or c.get('category') else '1',channel_maxclients='0' if c['access']=='restricted' or c.get('category') else '-1')
+                    channel_flag_default='0',channel_needed_talk_power='0',channel_flag_maxclients_unlimited='0' if closed(c) else '1',channel_maxclients='0' if closed(c) else '-1')
                 self.structure.append(dict(kind='channel',id=c['id'],name=c['name'],parent=c['parent'],description=c.get('description',''),
-                    initially_closed=c['access']=='restricted' or bool(c.get('category'))))
+                    initially_closed=closed(c)))
             self.channel_ids[c['id']]=cid
     def run(self,command,**fields):
         if command=='permissionlist':
@@ -70,7 +109,9 @@ class ProjectedQuery:
             if cid in self.created_channels:return [copy.deepcopy(self.created_channels[cid])]
             result=copy.deepcopy(self.q.run(command,**fields))
             for edit in self.edits:
-                if self.channel_ids[edit['channel']]==cid and result:result[0]['pid']=edit['fields']['cpid']
+                if self.channel_ids[edit['channel']]!=cid or not result:continue
+                if 'cpid' in edit['fields']:result[0]['pid']=edit['fields']['cpid']
+                if 'channel_name' in edit['fields']:result[0]['channel_name']=edit['fields']['channel_name']
             self.observed_channel_info[cid]=copy.deepcopy(result)
             return result
         if command in ('channelpermlist','channelclientpermlist') and str(fields['cid']) in self.created_channels:return []
@@ -94,6 +135,15 @@ def logical_operations(operations,snapshot,template):
 
 def future_user_guards(snapshot,template):
     operations=[];blockers=[]
+    for name,profile in template.get('group_profiles',{}).items():
+        gid=snapshot['groups'][name]
+        if gid in snapshot['protected_groups'] or gid==snapshot['default_server_group']:
+            blockers.append('Rechteprofil nicht fuer Owner- oder Standardgruppe: '+name);continue
+        for permission,value in PROFILES[profile].items():
+            wanted=dict(value=value,skip=0,negated=0)
+            if snapshot['group_permissions'][gid].get(permission)!=wanted:
+                operations.append(dict(command='servergroupaddperm',fields=dict(sgid=gid,permsid=permission,permvalue=value,permskip=0,permnegated=0),
+                    reason=f'Rechteprofil {profile}: {name}'))
     if template.get('allow_temporary_channels') is False:
         default=snapshot['channel_groups'].get(snapshot['default_channel_group'],{})
         if default.get('b_channel_create_temporary',{}).get('value',0)>0:
@@ -125,6 +175,19 @@ def future_user_guards(snapshot,template):
     return operations,blockers
 
 
+def owner_rename(groups,template,protected_ids):
+    """Plant das Umbenennen der Owner-Gruppe. Nur der Name aendert sich."""
+    wanted=template.get('owner_name')
+    if not wanted:return None,[]
+    if len(protected_ids)!=1:return None,['owner_name braucht genau eine ausgewaehlte Owner-Gruppe.']
+    regular={str(g['sgid']):g['name'] for g in groups if str(g['type'])=='1'}
+    gid=protected_ids[0]
+    if regular.get(gid)==wanted:return None,[]
+    if gid not in regular:return None,['Owner-Gruppe nicht gefunden.']
+    if wanted in regular.values():return None,['Es gibt bereits eine andere Gruppe mit dem Namen '+wanted+'.']
+    return dict(sgid=gid,old=regular[gid],new=wanted),[]
+
+
 class TemplateSetupWorkflow:
     def __init__(self,q,target,audit,template,protected_ids,progress=None):
         self.q=q;self.target=target;self.audit=audit;self.template=validate(template)
@@ -152,6 +215,8 @@ class TemplateSetupWorkflow:
                 if info[0].get('channel_description','')!=c['description']:
                     edits.append(dict(channel=c['id'],fields=dict(channel_description=c['description'])))
         edits.extend(copy.deepcopy(model.edits))
+        order=order_operations(model.state['channels'],self.template,model.channel_ids)
+        rename,rename_blockers=owner_rename(state['groups'],self.template,self.protected_ids)
         identities={str(c['cid']):dict(name=c['channel_name']) for c in state['channels']}
         for cid in set(model.channel_ids.values())-set(model.created_channels):
             rows=model.observed_channel_info[cid]
@@ -160,10 +225,10 @@ class TemplateSetupWorkflow:
         return dict(format='teamspeak-forge-full-setup/v1',target=dict(host=self.target.host,port=self.target.port,sid=self.target.sid),
             server_uid=state['uid'],template_sha256=digest(self.template),protected_ids=list(self.protected_ids),
             baseline=digest(stable_structure(state)),existing_identities=identities,
-            structure=model.structure,channel_edits=edits,
+            structure=model.structure,channel_edits=edits,order_operations=order,owner_rename=rename,
             projected_rights=rights,reviewed_effects=logical_operations(rights['operations'],snapshot,self.template),
             future_user_guards=guards,reviewed_guards=logical_operations(guards,snapshot,self.template),
-            blockers=rights['blockers']+guard_blockers,access_mode='managed-client-acl',requires_continuous_sync=any(
+            blockers=rights['blockers']+guard_blockers+rename_blockers,access_mode='managed-client-acl',requires_continuous_sync=any(
                 c['access']=='restricted' or c.get('category') or c.get('muted') for c in self.template['channels']) or 'group_grants' in self.template or 'allow_temporary_channels' in self.template,
             notice='Ordinary private channels are configured as joinable/unlimited after access restrictions; the schema has no custom capacity field. Managed ACL: the template is applied once. Later membership/new-user changes require a running, separately approved synchronizer. No service is installed by setup. Projected defaults are revalidated after object creation. Effective permissions require live acceptance.')
     def apply(self,plan,backup_path,confirmation='',dry_run=True,managed_ack=False):
@@ -219,6 +284,19 @@ class TemplateSetupWorkflow:
                 if 'parent' in edit:fields['cpid']=channel_ids[edit['parent']] if edit['parent'] else 0
                 last='channelmove' if 'cpid' in fields else 'channeledit'
                 self.q.mutate(last,cid=cid,**fields);completed+=1
+            stage='channel_order'
+            # Reihenfolge aus dem echten Stand berechnen, nachdem alles angelegt und verschoben ist.
+            for step in order_operations(self.q.run('channellist'),self.template,channel_ids):
+                self.note('Template setup: Reihenfolge '+step['channel'])
+                last='channeledit'
+                self.q.mutate(last,cid=channel_ids[step['channel']],channel_order=int(channel_ids[step['after']]) if step['after'] else 0)
+                completed+=1
+            if current['owner_rename']:
+                stage='owner_rename';rename=current['owner_rename']
+                last='servergrouprename';self.q.mutate(last,sgid=rename['sgid'],name=rename['new'])
+                if [g['name'] for g in self.q.run('servergrouplist') if str(g['sgid'])==rename['sgid']]!=[rename['new']]:
+                    raise ValueError('Owner group rename not verified.')
+                completed+=1
             stage='rights_preflight'
             actual=collect(self.q,self.policy,self.protected_ids,self.progress)
             rights=plan_rights(actual,self.policy)
@@ -246,15 +324,16 @@ class TemplateSetupWorkflow:
             stage='rights_apply'
             # Reuse the same mandatory backup for the complete transaction.
             rw=RightsWorkflow(self.q,self.target,self.audit,self.policy,self.protected_ids,self.progress)
-            rw.apply_verified(rights,backup_path)
+            # Eben frisch gelesen und gleich danach komplett geprueft: nicht doppelt lesen.
+            rw.apply_verified(rights,backup_path,recheck=False,verify=False)
             completed+=len(rights['operations'])
             stage='final_verification';final=self.preview()
-            if final['structure'] or final['channel_edits'] or final['projected_rights']['operations'] or final['future_user_guards'] or final['blockers']:
+            if final['structure'] or final['channel_edits'] or final['order_operations'] or final['owner_rename'] or final['projected_rights']['operations'] or final['future_user_guards'] or final['blockers']:
                 raise ValueError('Template final verification still contains differences.')
             self.audit.emit('full_setup_configured_values_verified',count=completed)
             return dict(applied=completed,configured_values_verified=True,effective_permissions_verified=False,
                         requires_continuous_sync=current['requires_continuous_sync'],backup=str(backup_path),plan=final)
         except Exception as exc:
-            self.audit.emit('full_setup_failed',stage=stage,error_type=type(exc).__name__)
+            self.audit.emit('full_setup_failed',stage=stage,error_type=type(exc).__name__,command=last,**error_codes(exc))
             error=SetupFailure(backup_path);error.stage=stage;error.failed_command=last;error.completed_operations=completed
             raise error from exc

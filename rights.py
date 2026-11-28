@@ -7,7 +7,7 @@ import copy
 from datetime import datetime
 from pathlib import Path
 from template_model import validate
-from services import inventory, digest, SetupFailure
+from services import inventory, digest, SetupFailure, error_codes
 from query import QueryError
 
 JOIN='i_channel_join_power'
@@ -203,11 +203,19 @@ def plan_rights(snapshot,template):
     for c in t['channels']:
         cid=s['channels'][c['id']];detail=s['details'][cid];current=detail['permissions']
         restricted=c.get('access')=='restricted';category=c.get('category',False);muted=c.get('muted',False)
+        if c.get('spacer'):
+            # Ueberschrift/Trennlinie: nur Belegung 0, keine Rechte pro Benutzer (spart viele Befehle).
+            if str(detail['info'].get('channel_maxclients'))!='0' or str(detail['info'].get('channel_flag_maxclients_unlimited'))!='0':
+                operation('channeledit',dict(cid=cid,channel_maxclients=0,channel_flag_maxclients_unlimited=0),'Spacer nicht betretbar')
+            continue
         if restricted:
             allowed_ids=set()
             for name in c['allowed_groups']:
                 gid=s['groups'].get(name)
-                if gid is None:blockers.append('Erlaubte Gruppe fehlt: '+name)
+                if gid is None and name=='Server Admin':
+                    # Die Owner-Gruppe darf umbenannt sein; gemeint sind die geschuetzten Gruppen.
+                    for owner in s['protected_groups']:allowed_ids.update(s['members'].get(owner,[]))
+                elif gid is None:blockers.append('Erlaubte Gruppe fehlt: '+name)
                 else:allowed_ids.update(s['members'][gid])
             for client in protected:
                 p=detail['clients'].get(client,{}).get(JOIN)
@@ -270,7 +278,8 @@ def plan_rights(snapshot,template):
                     blockers.append('Öffentlicher Standardchannel als Ausweichziel fehlt.')
                 else:operation('clientmove',dict(clid=client['clid'],cid=fallback),'Nicht berechtigten Nutzer in Standardchannel verschieben',0)
         if c.get('default') and str(detail['info'].get('pid','0'))!='0':
-            operation('channeledit',dict(cid=cid,cpid=0),'Standardchannel auf oberste Ebene verschieben',0)
+            # Verschieben geht nur mit channelmove; channeledit mit cpid scheiterte am echten Server.
+            operation('channelmove',dict(cid=cid,cpid=0),'Standardchannel auf oberste Ebene verschieben',0)
         if c.get('default') and str(detail['info'].get('channel_flag_default'))!='1':
             operation('channeledit',dict(cid=cid,channel_flag_default=1),'Standardchannel setzen')
     if 'server_name' in t and s['server_name']!=t['server_name']:
@@ -321,16 +330,20 @@ class RightsWorkflow:
         if self.preview()!=plan:raise ValueError('Rechte während Backup geändert; neue Vorschau erforderlich.')
         return self.apply_verified(plan,backup_path)
 
-    def apply_verified(self,plan,backup_path):
-        """Internal phase for a previously confirmed, backed-up template transaction."""
+    def apply_verified(self,plan,backup_path,recheck=True,verify=True):
+        """Internal phase for a previously confirmed, backed-up template transaction.
+
+        recheck/verify may only be disabled when the caller planned from a fresh read
+        and runs its own full verification afterwards.
+        """
         from backup_core import load_snapshot
         record=load_snapshot(backup_path)
         if (record.get('host'),record.get('port'),record.get('virtual_server_id'),record.get('server_uid'))!=(self.target.host,self.target.port,self.target.sid,plan['server_uid']):
             raise PermissionError('Verified backup does not belong to this plan target.')
-        current=self.preview()
+        current=self.preview() if recheck else plan
         if current!=plan or current['blockers']:raise ValueError('Rights plan changed before writes.')
         self.audit.emit('rights_start',plan=digest(plan),count=len(plan['operations']))
-        completed=0;op=None
+        completed=0;op=None;index=0
         try:
             for index,op in enumerate(current['operations'],1):
                 if self.progress:self.progress(f"Rechte setzen: {index}/{len(current['operations'])} · {op['command']}")
@@ -352,16 +365,24 @@ class RightsWorkflow:
                         raise ValueError('Online-Clientidentität geändert.')
                 self.q.mutate(op['command'],**op['fields'])
                 completed+=1
+            if not verify:
+                self.audit.emit('rights_written',count=completed)
+                return dict(applied=completed,verified_configured_values=False)
             final=self.preview()
             if final['operations'] or final['blockers']:
                 raise ValueError('Abschlussprüfung nicht sauber: Rechte oder Mitgliedschaften geändert.')
             self.audit.emit('rights_configured_values_verified',count=len(current['operations']))
             return dict(plan=final,applied=len(current['operations']),verified_configured_values=True)
         except Exception as exc:
-            self.audit.emit('rights_failed',error_type=type(exc).__name__)
+            # Nur IDs, Rechtenamen und Fehlercodes protokollieren, keine Servertexte.
+            target={k:v for k,v in (op['fields'] if op else {}).items() if k in ('cid','cpid','sgid','cldbid','clid','permsid')}
+            self.audit.emit('rights_failed',error_type=type(exc).__name__,command=op['command'] if op else None,
+                            step=index,total=len(current['operations']),target=target,**error_codes(exc))
             error=SetupFailure(backup_path)
             error.completed_operations=completed
             error.failed_command=op['command'] if op else None
+            error.step=f"{index}/{len(current['operations'])}"
+            error.target=target
             error.stage='apply_or_verify'
             raise error from exc
 

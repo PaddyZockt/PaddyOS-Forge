@@ -21,6 +21,18 @@ Existing extra groups/channels are preserved. Ordinary private channels are made
 
 The built-in Paddy template passes an end-to-end simulated-server test, including starting from missing objects, recovering partial creation and applying without remaining plan differences. This is not a real TeamSpeak acceptance certificate.
 
+## Layout, team profiles and speed
+
+- Templates can declare spacer headings (`spacer`), rename existing channels (`rename_from`) and enforce the listed channel order (`ordered`). Existing channels are renamed and moved, never deleted.
+- `owner_name` renames the one selected owner group; its permissions and members stay untouched.
+- `group_profiles` gives a group the fixed `admin` or `moderator` profile from `profiles.py`, below owner values. Profiles never grant permission or group administration.
+- After login Forge reads the server's query flood limit and shortens the pause between commands (never below 0.35 s). If the limit cannot be read, it stays at 2 s.
+- The built-in Paddy template uses the flat spacer layout.
+
+## Terminal tool
+
+`py -3 tools/einrichten.py --host <address> --owner-gruppe <id>` shows the preview and applies the template only after typing `SETUP+SYNC`. It does not keep reconciling afterwards.
+
 ## Important: managed access
 
 Paddy's independent Private Access / Stream Guest policies do not form a single native join-power ladder. This release preserves the requested access sets using per-client ACLs. It does not silently widen access or claim a service-free native conversion.

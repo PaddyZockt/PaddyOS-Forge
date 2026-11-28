@@ -13,6 +13,7 @@ from rights_transport import validate_write
 from template_model import SCHEMA
 from acl_service import sync_once,validate_config,policy_digest,main
 from test_safety import PAYLOAD
+from profiles import PROFILES
 
 
 def policy():
@@ -32,6 +33,7 @@ class RightsFake:
         self.members={'6':['100'],'10':['101','103'],'11':['102','103'],'8':['104']}
         self.clients={str(i):{'cldbid':str(i),'client_unique_identifier':'uid'+str(i)} for i in range(100,105)}
         names=[JOIN,NEEDED,TALK,TALKER,TEMP,'i_permission_modify_power','i_group_modify_power','i_group_needed_member_add_power','i_group_member_add_power','i_group_member_remove_power','i_group_needed_member_remove_power','i_group_needed_modify_power']
+        names+=sorted({p for profile in PROFILES.values() for p in profile}-set(names))
         self.catalog=[dict(permid=str(i+1),permname=n) for i,n in enumerate(names)]
         self.gp={g['sgid']:{} for g in self.groups}
         self.gp['6']={JOIN:dict(value=75,skip=1,negated=0),'i_permission_modify_power':dict(value=75,skip=0,negated=0)}
@@ -69,6 +71,7 @@ class RightsFake:
         if cmd=='clientpermlist':return self.permrows(self.clientp.get(str(kw['cldbid']),{}))
         if cmd=='clientlist':return copy.deepcopy(self.online)
         raise AssertionError(cmd)
+    def tune_throttle(self):return 0
     def snapshot(self):self.calls.append(('snapshot',{}));return PAYLOAD
     def mutate(self,cmd,**kw):
         validate_write(cmd,kw)
@@ -79,12 +82,15 @@ class RightsFake:
             elif cmd=='channelclientaddperm':dest=self.ccp.setdefault((str(kw['cid']),str(kw['cldbid'])),{})
             else:dest=self.clientp.setdefault(str(kw['cldbid']),{})
             dest[kw['permsid']]=dict(value=kw['permvalue'],skip=kw.get('permskip',0),negated=0)
+        elif cmd=='channelmove':
+            cid=str(kw['cid']);self.info[cid]['pid']=str(kw['cpid'])
+            next(c for c in self.channels if c['cid']==cid)['pid']=str(kw['cpid'])
         elif cmd=='channeledit':
+            # Am echten Server am 20.10.2026 abgelehnt (Fehlercode nicht protokolliert).
+            if 'cpid' in kw:raise QueryError(1538,'invalid parameter')
             cid=str(kw['cid'])
             for k,v in kw.items():
-                if k!='cid':self.info[cid]['pid' if k=='cpid' else k]=str(v)
-            if 'cpid' in kw:
-                next(c for c in self.channels if c['cid']==cid)['pid']=str(kw['cpid'])
+                if k!='cid':self.info[cid][k]=str(v)
             if kw.get('channel_flag_default'):
                 for other in self.info:
                     if other!=cid:self.info[other]['channel_flag_default']='0'
@@ -95,6 +101,7 @@ class RightsFake:
                 key='n_member_addp' if kw['permsid']=='i_group_needed_member_add_power' else 'n_member_removep'
                 next(g for g in self.groups if g['sgid']==str(kw['sgid']))[key]=str(kw['permvalue'])
         elif cmd=='serveredit':self.server_name=kw['virtualserver_name']
+        elif cmd=='servergrouprename':next(g for g in self.groups if g['sgid']==str(kw['sgid']))['name']=kw['name']
         elif cmd in ('clientmove','clientedit'):
             row=next(r for r in self.online if r['clid']==str(kw['clid']))
             if cmd=='clientmove':row['cid']=str(kw['cid'])
@@ -198,7 +205,29 @@ class RightsTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.w.preview()
     def test_default_migration_unique_name(self):
         self.q.channels[0]['pid']='99';self.q.info['1']['pid']='99'
-        self.assertTrue(any(o['fields']==dict(cid='1',cpid=0) for o in self.w.preview()['operations']))
+        self.assertTrue(any(o['command']=='channelmove' and o['fields']==dict(cid='1',cpid=0) for o in self.w.preview()['operations']))
+    def test_nested_default_channel_is_moved_and_apply_completes(self):
+        # Lage vom 20.10.2026: Der Standardchannel liegt unter einem anderen Channel.
+        self.q.channels[0]['pid']='5';self.q.info['1']['pid']='5'
+        self.assertTrue(self.apply()['verified_configured_values'])
+        self.assertEqual(self.q.info['1']['pid'],'0')
+    def test_channel_edit_may_not_move_channels(self):
+        with self.assertRaises(ValueError):validate_write('channeledit',dict(cid='1',cpid=0))
+    def test_failure_names_command_and_error_code_without_server_text(self):
+        original=self.q.mutate
+        def mutate(cmd,**fields):
+            if cmd=='channeladdperm':raise QueryError(2568,'secret remote text',failed_permid=139)
+            return original(cmd,**fields)
+        self.q.mutate=mutate
+        with self.assertRaises(SetupFailure) as caught:self.apply()
+        log=(self.root/'audit').read_text(encoding='utf-8')
+        event=[json.loads(line) for line in log.splitlines()][-1]
+        self.assertEqual((event['event'],event['command'],event['error_code'],event['failed_permid']),('rights_failed','channeladdperm',2568,139))
+        self.assertEqual(event['step'],len(self.q.writes)+1)
+        self.assertIn('permsid',event['target'])
+        self.assertNotIn('secret remote text',log)
+        text=caught.exception.describe()
+        for part in ('channeladdperm','2568',str(event['step'])):self.assertIn(part,text)
     def test_service_dry_run_default(self):
         out=sync_once(self.q,self.config(),self.audit,self.root/'backups')
         self.assertTrue(out['dry_run']);self.assertFalse(self.q.writes)

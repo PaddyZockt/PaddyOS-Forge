@@ -10,9 +10,9 @@ import os
 READS = {'serverinfo','servergrouplist','channellist','clientlist','clientdblist',
          'servergrouppermlist','servergroupclientlist','channelinfo','channelpermlist',
          'whoami','serversnapshotcreate','version','permissionlist','clientpermlist','channelclientpermlist',
-         'channelgrouplist','channelgrouppermlist','clientinfo','clientdbinfo','servergroupsbyclientid'}
+         'channelgrouplist','channelgrouppermlist','clientinfo','clientdbinfo','servergroupsbyclientid','instanceinfo'}
 WRITES = {'channelmove','channeldelete','servergroupdel','clientmove','servergroupadd','channelcreate','channeledit','servergroupaddclient',
-          'servergroupdelclient','serversnapshotdeploy','channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','servergroupaddperm'}
+          'servergroupdelclient','serversnapshotdeploy','channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','servergroupaddperm','servergrouprename'}
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 
 def escape(value):
@@ -40,11 +40,19 @@ def response_rows(raw,command,fields):
 
 
 class QueryError(RuntimeError):
-    def __init__(self, code, message):
+    def __init__(self, code, message, failed_permid=None):
         self.code = code
+        # TeamSpeak nennt bei fehlenden Rechten zusaetzlich die ID des Rechts.
+        self.failed_permid = failed_permid
         super().__init__(f'ServerQuery Fehler {code}: {message}')
 
 class Query:
+    # Sichere Pause zwischen zwei Befehlen, solange die Grenze des Servers unbekannt ist.
+    SAFE_INTERVAL = 2.0
+    FASTEST_INTERVAL = 0.35
+    FLOOD_ERROR = 524
+    interval = SAFE_INTERVAL
+
     def __init__(self, host, port, username, password, fingerprint=None, trust_handler=None):
         import paramiko
         if fingerprint and not re.fullmatch(r'SHA256:[A-Za-z0-9+/]{43}', fingerprint):
@@ -94,7 +102,7 @@ class Query:
     def _exchange(self, cmd):
         if self.broken:
             raise RuntimeError('Verbindung nach unklarer Antwort gesperrt. Neu verbinden.')
-        wait=2-(time.monotonic()-self.last)
+        wait=self.interval-(time.monotonic()-self.last)
         if wait>0: time.sleep(wait)
         self.last=time.monotonic()
         lines=[]
@@ -120,7 +128,9 @@ class Query:
                             if not line:continue
                         if line.startswith('error id='):
                             err=parse_rows(line)[0]
-                            if err.get('id')!='0': raise QueryError(int(err['id']),err.get('msg',''))
+                            if err.get('id')!='0':
+                                permid=err.get('failed_permid','')
+                                raise QueryError(int(err['id']),err.get('msg',''),int(permid) if permid.isdigit() else None)
                             return '\n'.join(lines)
                         if '=' in line and not line.startswith(('notify','TS3','Welcome')):
                             lines.append(line)
@@ -134,6 +144,20 @@ class Query:
             self.broken=True
             raise
 
+    def tune_throttle(self):
+        """Liest die Flutgrenze des Servers und waehlt die Pause mit 20 % Reserve."""
+        try:
+            info=self.run('instanceinfo')[0]
+            commands=int(info['serverinstance_serverquery_flood_commands'])
+            seconds=int(info['serverinstance_serverquery_flood_time'])
+            if commands<1 or seconds<1:raise ValueError('Unplausible Flutgrenze.')
+        except (QueryError,KeyError,IndexError,ValueError):
+            self.interval=self.SAFE_INTERVAL
+        else:
+            self.interval=min(self.SAFE_INTERVAL,max(self.FASTEST_INTERVAL,seconds/commands*1.2))
+            self.flood_seconds=seconds
+        return self.interval
+
     def run(self, command, *, flags=(), **kwargs):
         if command not in READS | {'use'}:
             raise ValueError('Schreibzugriff nur über den geprüften Workflow.')
@@ -142,8 +166,16 @@ class Query:
         allowed={'clientlist':{'voice','groups','uid'},'channellist':{'flags','voice','limits'}}
         if not isinstance(flags,(list,tuple)) or any(f not in allowed.get(command,set()) for f in flags):
             raise ValueError('Nicht erlaubte Query-Option.')
+        wire=self._command(command,kwargs)+''.join(' -'+f for f in flags)
         try:
-            raw=self._exchange(self._command(command,kwargs)+''.join(' -'+f for f in flags))
+            try:
+                raw=self._exchange(wire)
+            except QueryError as exc:
+                if exc.code!=self.FLOOD_ERROR or self.interval>=self.SAFE_INTERVAL:raise
+                # Nur Lesebefehle: abwarten, ab jetzt langsam und einmal erneut lesen.
+                self.interval=self.SAFE_INTERVAL
+                time.sleep(getattr(self,'flood_seconds',3))
+                raw=self._exchange(wire)
         except Exception as exc:
             self._trace_read(command,kwargs,None,error_type=type(exc).__name__,error_code=getattr(exc,'code',None))
             raise

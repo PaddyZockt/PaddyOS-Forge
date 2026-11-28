@@ -11,7 +11,7 @@ Erst auf einem separaten TS3-Testserver prüfen: Ownerzugriff, Private Access oh
 1. Im Manager aktive Vorlage und Owner-IDs über Rechte-Vorschau prüfen.
 2. `Serverdienst vorbereiten` exportiert `acl.json` mit Host, Port, SID, Benutzername, geprüftem Fingerprint, Server-UID, geschützten Gruppen und Vorlage. **Kein Passwort.** Livebetrieb ist ausgeschaltet.
 3. Für systemd sind `/opt/teamspeak-forge`, `/etc/teamspeak-forge` und `/var/lib/teamspeak-forge` vorgesehen. Ein eigener unprivilegierter Dienstnutzer `tsforge` benötigt Leserechte auf Code/Konfiguration und Schreibrechte nur auf sein Status-/Backupverzeichnis.
-4. Abhängigkeiten aus `requirements.txt` in eine virtuelle Python-Umgebung installieren. `acl_service.py`, `rights.py`, `rights_transport.py`, `query.py`, `services.py`, `backup_core.py`, `template_model.py` und `templates.py` müssen zusammenliegen. Am einfachsten den gesamten Quellordner übertragen.
+4. Abhängigkeiten aus `requirements.txt` in eine virtuelle Python-Umgebung installieren. `acl_service.py`, `rights.py`, `rights_transport.py`, `query.py`, `services.py`, `backup_core.py`, `template_model.py`, `templates.py` und `profiles.py` müssen zusammenliegen. Am einfachsten den gesamten Quellordner übertragen.
 5. Query-Passwort separat über `TSFORGE_QUERY_PASSWORD` bereitstellen. systemd-Vorlage: `service/query.env.example`, separat in `/etc/teamspeak-forge/query.env` mit restriktiven Rechten ablegen. Passwort weder in JSON noch in Befehlsargumenten speichern.
 
 Die exportierte Konfiguration enthält Serverdaten und sollte ebenfalls nur berechtigten Administratoren zugänglich sein.

@@ -207,6 +207,8 @@ EN.update({
 ' Sperrgründe. Wirksamkeitsabnahme offen.':' blockers. Actual permission effects remain unverified.',
 'Rechte werden gelesen; bei vielen Nutzern kann dies mehrere Minuten dauern.':'Reading permissions; this may take several minutes with many users.',
 'Ziel: ':'Target: ',
+'Betroffener Schritt: ':'Failed step: ','Abgebrochene Phase: ':'Aborted phase: ',
+'Letzter Befehl: ':'Last command: ','Fehlerursache: ':'Cause: ','Fehlendes Recht (ID): ':'Missing permission (ID): ',
 })
 
 class DialogProxy:

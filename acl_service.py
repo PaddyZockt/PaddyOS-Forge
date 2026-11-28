@@ -91,6 +91,7 @@ def main(argv=None):
             try:
                 q=Query(c['host'],c['port'],c['username'],password,fingerprint=c['fingerprint'])
                 q.run('use',sid=c['sid'])
+                q.tune_throttle()
                 result=sync_once(q,c,audit,state/'backups',dry_run=not args.apply)
                 write_status(state/'status.json',dict(status='dry_run' if not args.apply else 'configured_values_checked',
                     dry_run=not args.apply,policy_sha256=approved,result=result))

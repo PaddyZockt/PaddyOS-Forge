@@ -17,8 +17,26 @@ class FullFake(RightsFake):
             self.channels=self.channels[:1];self.info={'1':self.info['1']};self.cp={'1':{}}
             self.online[0]['cid']='1'
         for c in self.channels:c['total_clients']='0'
+    def run(self,command,**fields):
+        result=super().run(command,**fields)
+        if command=='channellist':
+            last={}
+            for row in result:
+                row['channel_order']=last.get(row['pid'],'0');last[row['pid']]=row['cid']
+        return result
+    def place(self,cid,after):
+        row=next(c for c in self.channels if c['cid']==cid);self.channels.remove(row)
+        siblings=[i for i,c in enumerate(self.channels) if c['pid']==row['pid']]
+        if after=='0':index=siblings[0] if siblings else len(self.channels)
+        else:index=next(i for i,c in enumerate(self.channels) if c['cid']==after)+1
+        self.channels.insert(index,row)
     def mutate(self,cmd,**fields):
         validate_write(cmd,fields)
+        if cmd=='channeledit' and 'channel_order' in fields:
+            self.calls.append((cmd,copy.deepcopy(fields)));self.writes.append((cmd,copy.deepcopy(fields)))
+            self.place(str(fields['cid']),str(fields['channel_order']));return []
+        if cmd=='channeledit' and 'channel_name' in fields:
+            next(c for c in self.channels if c['cid']==str(fields['cid']))['channel_name']=fields['channel_name']
         if cmd not in ('servergroupadd','channelcreate','channelmove'):return super().mutate(cmd,**fields)
         self.calls.append((cmd,copy.deepcopy(fields)));self.writes.append((cmd,copy.deepcopy(fields)))
         if self.fail_write:raise ConnectionError('lost')

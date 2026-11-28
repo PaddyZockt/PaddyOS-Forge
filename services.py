@@ -37,10 +37,46 @@ def inventory(q):
 def digest(value): return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
+def causes(exc):
+    """Die Fehlerkette von aussen nach innen (der letzte Eintrag ist die Ursache)."""
+    chain=[]
+    while exc is not None and exc not in chain and len(chain)<8:
+        chain.append(exc);exc=exc.__cause__
+    return chain
+
+
+def error_codes(exc):
+    """Numerische ServerQuery-Fehlercodes aus der Kette, sicher fuers Protokoll."""
+    result={}
+    for item in causes(exc):
+        if isinstance(getattr(item,'code',None),int):
+            result['error_code']=item.code
+            if getattr(item,'failed_permid',None) is not None:result['failed_permid']=item.failed_permid
+    return result
+
+
 class SetupFailure(RuntimeError):
     def __init__(self,path):
         self.backup=path
         super().__init__('Setup abgebrochen. Teiländerungen möglich. Backup: '+str(path))
+
+    def describe(self):
+        """Kurztext fuer den Bildschirm: welcher Schritt, welcher Befehl, welche Antwort."""
+        facts={}
+        for item in causes(self):
+            # Innere Eintraege sind genauer und ueberschreiben die aeusseren.
+            for key in ('stage','step','failed_command','target'):
+                if getattr(item,key,None):facts[key]=getattr(item,key)
+        lines=[]
+        if 'step' in facts:lines.append('Betroffener Schritt: '+facts['step'])
+        elif 'stage' in facts:lines.append('Abgebrochene Phase: '+facts['stage'])
+        if 'failed_command' in facts:
+            target=', '.join(f'{k}={v}' for k,v in facts.get('target',{}).items())
+            lines.append('Letzter Befehl: '+facts['failed_command']+(f' ({target})' if target else ''))
+        cause=causes(self)[-1]
+        if cause is not self:lines.append(f'Fehlerursache: {cause}')
+        if getattr(cause,'failed_permid',None) is not None:lines.append(f'Fehlendes Recht (ID): {cause.failed_permid}')
+        return '\n'.join(lines)
 
 class Workflows:
     def __init__(self,q,target,audit,template=None):
@@ -75,8 +111,9 @@ class Workflows:
             self.audit.emit('restore_finished_identity_checked')
             return state
         except Exception as exc:
-            self.audit.emit('restore_unverified',error_type=type(exc).__name__)
-            error=RuntimeError('Restore-Ergebnis unklar. Neu verbinden und Diagnose ausführen. Keine automatische Wiederholung.')
+            self.audit.emit('restore_unverified',error_type=type(exc).__name__,stage=stage,**error_codes(exc))
+            error=RuntimeError('Restore-Ergebnis unklar. Neu verbinden und Diagnose ausführen. Keine automatische Wiederholung.'
+                               f'\nAbgebrochene Phase: {stage}\nFehlerursache: {exc}')
             error.stage=stage
             raise error from exc
 
