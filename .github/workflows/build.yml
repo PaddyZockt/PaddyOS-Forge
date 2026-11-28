@@ -19,7 +19,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: pip install -r requirements-build.txt
+      - name: Abhaengigkeiten, PyInstaller-Starter selbst kompilieren
+        # Der fertig gelieferte Starter steckt in sehr vielen Programmen und loest bei
+        # Virenscannern eher Fehlalarme aus. Deshalb wird er hier aus dem Quellcode gebaut.
+        run: pip install --no-cache-dir --no-binary pyinstaller -r requirements-build.txt
+        env:
+          PYINSTALLER_COMPILE_BOOTLOADER: "1"
       - name: Alle Tests, auch mit Fenster
         run: python -m unittest discover -s tests -v
         env:
@@ -33,10 +38,19 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "Tag $env:GITHUB_REF_NAME passt nicht zu version.py ($version)."
           }
+      - name: Datei-Eigenschaften erzeugen
+        run: python tools/versioninfo.py version_info.txt
       - name: EXE bauen
         run: >
-          python -m PyInstaller --noconfirm --clean --onedir --windowed --name PaddyOSForge
-          --icon assets/paddyos.ico --add-data "assets;assets" manager.py
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name PaddyOSForge
+          --icon assets/paddyos.ico --version-file version_info.txt --add-data "assets;assets" manager.py
+      - name: Datei-Eigenschaften pruefen
+        shell: pwsh
+        run: |
+          $info = (Get-Item dist/PaddyOSForge/PaddyOSForge.exe).VersionInfo
+          if ($info.ProductName -ne 'PaddyOS Forge' -or $info.ProductVersion -ne '${{ steps.version.outputs.version }}') {
+            throw "Eigenschaften falsch: $($info.ProductName) $($info.ProductVersion)"
+          }
       - name: Gebautes Programm starten und pruefen
         shell: pwsh
         run: |

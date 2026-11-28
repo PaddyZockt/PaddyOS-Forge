@@ -2,7 +2,7 @@
 
 **TeamSpeak-3-Server automatisch einrichten:** Gruppen, Channels, Rechte, Rollen und Gruppenicons aus einer Vorlage. Mit Vorschau, bevor irgendetwas geändert wird.
 
-> **Testversion 0.9.0.** An einem echten Server bisher nur vom Entwickler erprobt. Mach vor dem Einsatz ein eigenes Backup deines Servers.
+> **Testversion 0.9.1.** An einem echten Server bisher nur vom Entwickler erprobt. Mach vor dem Einsatz ein eigenes Backup deines Servers.
 > Inoffizielles Projekt, nicht mit TeamSpeak Systems verbunden. Lizenz: [MIT](LICENSE).
 
 ![Vorschau aller Änderungen](docs/images/vorschau.png)
@@ -72,7 +72,7 @@ py -3 -m unittest discover -s tests
 ```
 
 - `tools/einrichten.py`: Einrichten im Terminal, ändert erst nach Eingabe von `SETUP+SYNC`.
-- `EXE_erstellen.bat`: Build auf dem eigenen PC. GitHub baut bei jedem Stand auf `main`; ein Tag wie `v0.9.0` legt einen Release-Entwurf an.
+- `EXE_erstellen.bat`: Build auf dem eigenen PC. GitHub baut bei jedem Stand auf `main`; ein Tag wie `v0.9.1` legt einen Release-Entwurf an.
 - Technische Referenzen: [docs/TECHNISCHE_QUELLEN.md](docs/TECHNISCHE_QUELLEN.md)
 
 ## English summary

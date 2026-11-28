@@ -5,6 +5,8 @@ __pycache__/
 venv/
 build/
 dist/
+version_info.txt
+*.spec
 *.zip
 
 # Sensibel: Server-Backups, Protokolle, Schluessel und Zugangsdaten

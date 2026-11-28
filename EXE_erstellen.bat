@@ -7,7 +7,9 @@ if errorlevel 1 goto fail
 if errorlevel 1 goto fail
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 if errorlevel 1 goto fail
-.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --windowed --name PaddyOSForge --icon assets\paddyos.ico --add-data "assets;assets" manager.py
+.venv\Scripts\python.exe tools\versioninfo.py version_info.txt
+if errorlevel 1 goto fail
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --version-file version_info.txt --name PaddyOSForge --icon assets\paddyos.ico --add-data "assets;assets" manager.py
 if errorlevel 1 goto fail
 .venv\Scripts\python.exe -m pip freeze > build-dependencies.txt
 echo Fertig: dist\PaddyOSForge\PaddyOSForge.exe
