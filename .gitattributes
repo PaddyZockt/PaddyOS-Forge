@@ -1,0 +1,3 @@
+# Einheitliche Zeilenenden: im Repo LF, nur Windows-Skripte mit CRLF
+* text=auto eol=lf
+*.bat text eol=crlf

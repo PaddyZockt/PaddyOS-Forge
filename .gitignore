@@ -1,0 +1,34 @@
+# Python und Build-Ergebnisse
+__pycache__/
+*.pyc
+.venv/
+venv/
+build/
+dist/
+*.zip
+
+# Sensibel: Server-Backups, Protokolle, Schluessel und Zugangsdaten
+backups/
+snapshot_*.json
+pre_*.json
+rescue_*.json
+*.jsonl
+trusted_hosts.json
+preferences.json
+*.env
+!*.env.example
+
+# Exporte aus dem Programm (enthalten Serverdaten)
+acl.json
+status.json
+*_plan.json
+rights_plan*.json
+tsforge_error_details*.json
+paddyzockt_ts3_diagnose_*.json
+acl-service.lock
+
+# Editor und System
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
