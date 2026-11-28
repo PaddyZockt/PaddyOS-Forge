@@ -24,6 +24,7 @@ The built-in Paddy template passes an end-to-end simulated-server test, includin
 ## Layout, team profiles and speed
 
 - Templates can declare spacer headings (`spacer`), rename existing channels (`rename_from`) and enforce the listed channel order (`ordered`). Existing channels are renamed and moved, never deleted.
+- `group_icons` assigns bundled 16x16 icons (`icons.py`), uploaded through TeamSpeak file transfer (port 30033 must be reachable). `rename_groups` renames existing groups.
 - `owner_name` renames the one selected owner group; its permissions and members stay untouched.
 - `group_profiles` gives a group the fixed `admin` or `moderator` profile from `profiles.py`, below owner values. Profiles never grant permission or group administration.
 - After login Forge reads the server's query flood limit and shortens the pause between commands (never below 0.35 s). If the limit cannot be read, it stays at 2 s.

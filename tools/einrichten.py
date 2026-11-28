@@ -49,6 +49,8 @@ def zusammenfassung(plan):
     zeilen += [f'      {item["kind"]}: {item["name"]}' for item in plan['structure']]
     zeilen += [
         f'  Owner-Gruppe:     {rename["old"] + " -> " + rename["new"] if rename else "bleibt"}',
+        f'  Gruppen umbenennen: {len(plan["group_renames"])}',
+        f'  Gruppenicons:     {len(plan["icon_operations"])}',
         f'  Umbenennen:       {umbenannt}',
         f'  Verschieben:      {verschoben}',
         f'  Neu sortieren:    {len(plan["order_operations"])}',

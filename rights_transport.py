@@ -1,7 +1,7 @@
 """A narrow write allowlist for configuration/ACL operations, not arbitrary Query."""
 
 def validate_write(command,fields):
-    if command not in {'channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','channeledit','clientmove','servergroupaddperm','channeldelete','servergroupdel','channelmove','servergrouprename'}:return
+    if command not in {'channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','channeledit','clientmove','servergroupaddperm','channeldelete','servergroupdel','channelmove','servergrouprename','ftinitupload'}:return
     if command in ('channeladdperm','channelclientaddperm','clientaddperm'):
         target={'channeladdperm':{'cid'},'channelclientaddperm':{'cid','cldbid'},'clientaddperm':{'cldbid'}}[command]
         keys=target|{'permsid','permvalue'}|({'permskip'} if command=='clientaddperm' else set())
@@ -18,12 +18,22 @@ def validate_write(command,fields):
         from management import GROUP_PERMISSIONS
         from profiles import profile_allows
         if profile_allows(fields):return
+        if fields.get('permsid')=='i_icon_id':
+            from icons import ICONS,permission_value
+            if set(fields)!={'sgid','permsid','permvalue','permnegated','permskip'} or fields['permvalue'] not in {permission_value(n) for n in ICONS} or fields['permnegated']!=0 or fields['permskip']!=0 or not str(fields['sgid']).isdigit() or int(fields['sgid'])<1:
+                raise ValueError('Only bundled group icons may be assigned.')
+            return
         allowed=GROUP_PERMISSIONS|{'i_group_needed_member_add_power','i_group_needed_member_remove_power','i_group_needed_modify_power'}
         if set(fields)!={'sgid','permsid','permvalue','permnegated','permskip'} or fields['permsid'] not in allowed or type(fields['permvalue']) is not int or not 0<=fields['permvalue']<=2147483647 or fields['permnegated']!=0 or fields['permskip'] not in (0,1) or not str(fields['sgid']).isdigit() or int(fields['sgid'])<1:
             raise ValueError('Unsupported group permission parameters.')
         if fields['permskip'] and not (fields['permsid']=='b_channel_create_temporary' and fields['permvalue']==0):raise ValueError('Skip is only supported for temporary-channel denial.')
         if fields['permsid'].startswith('b_') and fields['permvalue'] not in (0,1):raise ValueError('Boolean permission must be 0 or 1.')
         if fields['permsid'] in ('i_group_needed_member_add_power','i_group_needed_member_remove_power','i_group_needed_modify_power') and fields['permvalue']>100:raise ValueError('Unsupported delegation threshold.')
+    elif command=='ftinitupload':
+        from icons import ICONS,png,icon_id
+        known={'/icon_'+str(icon_id(n)):len(png(n)) for n in ICONS}
+        if set(fields)!={'clientftfid','name','cid','cpw','size','overwrite','resume'} or fields['cid']!=0 or fields['cpw']!='' or fields['overwrite']!=1 or fields['resume']!=0 or fields['name'] not in known or fields['size']!=known[fields['name']]:
+            raise ValueError('Only bundled group icons may be uploaded.')
     elif command=='servergrouprename':
         name=fields.get('name')
         if set(fields)!={'sgid','name'} or not str(fields['sgid']).isdigit() or int(fields['sgid'])<1 or not isinstance(name,str) or not 1<=len(name)<=30 or any(ord(c)<32 for c in name):

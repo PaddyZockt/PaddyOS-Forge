@@ -4,15 +4,15 @@
   "server_name": "📡 PaddyZockt.fun Network",
   "allow_temporary_channels": false,
   "ordered": true,
-  "owner_name": "👑 Owner",
+  "owner_name": "Owner",
   "groups": [
-    "🛡️ Administrator",
-    "🔨 Moderator",
-    "🎧 Community Member",
-    "🌱 Newcomer",
-    "🤖 Bot",
-    "🎥 Stream Guest",
-    "🔒 Private Access"
+    "Administrator",
+    "Moderator",
+    "Community Member",
+    "Newcomer",
+    "Bot",
+    "Stream Guest",
+    "Private Access"
   ],
   "channels": [
     {
@@ -73,9 +73,9 @@
       "access": "restricted",
       "allowed_groups": [
         "Server Admin",
-        "🛡️ Administrator",
-        "🔨 Moderator",
-        "🔒 Private Access"
+        "Administrator",
+        "Moderator",
+        "Private Access"
       ]
     },
     {
@@ -124,9 +124,9 @@
       "access": "restricted",
       "allowed_groups": [
         "Server Admin",
-        "🛡️ Administrator",
-        "🔨 Moderator",
-        "🎥 Stream Guest"
+        "Administrator",
+        "Moderator",
+        "Stream Guest"
       ]
     },
     {
@@ -137,9 +137,9 @@
       "access": "restricted",
       "allowed_groups": [
         "Server Admin",
-        "🛡️ Administrator",
-        "🔨 Moderator",
-        "🎥 Stream Guest"
+        "Administrator",
+        "Moderator",
+        "Stream Guest"
       ]
     },
     {
@@ -212,7 +212,7 @@
       "access": "restricted",
       "allowed_groups": [
         "Server Admin",
-        "🛡️ Administrator"
+        "Administrator"
       ]
     },
     {
@@ -223,8 +223,8 @@
       "access": "restricted",
       "allowed_groups": [
         "Server Admin",
-        "🛡️ Administrator",
-        "🔨 Moderator"
+        "Administrator",
+        "Moderator"
       ]
     },
     {
@@ -253,21 +253,40 @@
     }
   ],
   "group_profiles": {
-    "🛡️ Administrator": "admin",
-    "🔨 Moderator": "moderator"
+    "Administrator": "admin",
+    "Moderator": "moderator"
   },
   "group_grants": {
-    "🛡️ Administrator": [
-      "🔨 Moderator",
-      "🎧 Community Member",
-      "🌱 Newcomer",
-      "🤖 Bot",
-      "🎥 Stream Guest",
-      "🔒 Private Access"
+    "Administrator": [
+      "Moderator",
+      "Community Member",
+      "Newcomer",
+      "Bot",
+      "Stream Guest",
+      "Private Access"
     ],
-    "🔨 Moderator": [
-      "🎧 Community Member",
-      "🌱 Newcomer"
+    "Moderator": [
+      "Community Member",
+      "Newcomer"
     ]
+  },
+  "group_icons": {
+    "Owner": "crown",
+    "Administrator": "shield",
+    "Moderator": "hammer",
+    "Community Member": "headset",
+    "Newcomer": "sprout",
+    "Bot": "robot",
+    "Stream Guest": "camera",
+    "Private Access": "lock"
+  },
+  "rename_groups": {
+    "Administrator": "🛡️ Administrator",
+    "Moderator": "🔨 Moderator",
+    "Community Member": "🎧 Community Member",
+    "Newcomer": "🌱 Newcomer",
+    "Bot": "🤖 Bot",
+    "Stream Guest": "🎥 Stream Guest",
+    "Private Access": "🔒 Private Access"
   }
 }

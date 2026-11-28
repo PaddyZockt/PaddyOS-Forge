@@ -37,13 +37,13 @@ class ToolTests(unittest.TestCase):
         server, code, text = self.start('ja')
         self.assertEqual(code, 0)
         self.assertFalse(server.writes)
-        self.assertIn('Server Admin -> 👑 Owner', text)
+        self.assertIn('Server Admin -> Owner', text)
 
     def test_confirmed_run_applies_and_never_prints_the_password(self):
         server, code, text = self.start('SETUP+SYNC')
         self.assertEqual(code, 0, text)
         self.assertIn('ERFOLG', text)
-        self.assertEqual(server.groups[0]['name'], '👑 Owner')
+        self.assertEqual(server.groups[0]['name'], 'Owner')
         self.assertNotIn('not-a-production-password', text)
 
 

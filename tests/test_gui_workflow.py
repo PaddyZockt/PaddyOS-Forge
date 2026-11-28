@@ -54,7 +54,7 @@ class DesktopWorkflowTests(unittest.TestCase):
     def check_dry_run_prevents_live_background_changes_after_setup(self):
         self.prepare();self.app.dry.set(False);self.app.apply_setup();self.wait()
         from rights import JOIN
-        private=next(g['sgid'] for g in self.q.groups if g['name']=='🔒 Private Access')
+        private=next(g['sgid'] for g in self.q.groups if g['name']=='Private Access')
         channel=next(c['cid'] for c in self.q.channels if c['channel_name']=='▸ Private Lobby')
         self.q.members[private].append('101');self.q.members['8'].remove('101')
         self.app.dry.set(True);before=len(self.q.writes)

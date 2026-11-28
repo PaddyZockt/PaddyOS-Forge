@@ -115,16 +115,16 @@ class LayoutTests(unittest.TestCase):
     def test_owner_group_is_renamed_without_touching_its_rights(self):
         before = copy.deepcopy(self.q.gp['6'])
         plan = self.workflow().preview()
-        self.assertEqual(plan['owner_rename'], dict(sgid='6', old='Server Admin', new='👑 Owner'))
+        self.assertEqual(plan['owner_rename'], dict(sgid='6', old='Server Admin', new='Owner'))
         self.apply()
-        self.assertEqual(self.q.groups[0]['name'], '👑 Owner')
+        self.assertEqual(self.q.groups[0]['name'], 'Owner')
         for permission, value in before.items():
             self.assertEqual(self.q.gp['6'][permission], value)
         self.assertEqual(self.q.members['6'], ['100'])
         self.assertIsNone(self.workflow().preview()['owner_rename'])
 
     def test_owner_rename_blocks_when_name_is_taken(self):
-        self.q.groups.append(dict(sgid='30', name='👑 Owner', type='1'))
+        self.q.groups.append(dict(sgid='30', name='Owner', type='1'))
         self.q.gp['30'] = {}
         self.q.members['30'] = []
         self.assertTrue(self.workflow().preview()['blockers'])

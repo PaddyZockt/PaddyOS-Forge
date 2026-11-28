@@ -2,8 +2,9 @@
 import copy
 import json
 import re
-from templates import CHANNELS, GROUPS, SPACERS, RENAMES
+from templates import CHANNELS, GROUPS, SPACERS, RENAMES, OWNER, GROUP_ICONS, GROUP_RENAMES
 from profiles import PROFILES
+from icons import ICONS
 
 MAX_BYTES = 256 * 1024
 SCHEMA = 'teamspeak-forge-template/v1'
@@ -16,7 +17,7 @@ def _text(v, label, limit=128):
 
 def validate(value):
     if not isinstance(value, dict): raise ValueError('Vorlage muss ein JSON-Objekt sein.')
-    allowed={'schema','name','description','groups','channels','server_name','allow_temporary_channels','group_grants','ordered','group_profiles','owner_name'}
+    allowed={'schema','name','description','groups','channels','server_name','allow_temporary_channels','group_grants','ordered','group_profiles','owner_name','group_icons','rename_groups'}
     if set(value)-allowed: raise ValueError('Unbekannte Vorlagenfelder: '+', '.join(sorted(set(value)-allowed)))
     if value.get('schema')!=SCHEMA: raise ValueError('Unbekannte Vorlagenversion.')
     _text(value.get('name'),'Vorlagenname')
@@ -35,6 +36,15 @@ def validate(value):
     profiles=value.get('group_profiles',{})
     if not isinstance(profiles,dict) or any(g not in groups or p not in tuple(PROFILES) for g,p in profiles.items()):
         raise ValueError('group_profiles: Gruppe aus groups mit Profil '+' oder '.join(PROFILES)+'.')
+    icons=value.get('group_icons',{})
+    owner=value.get('owner_name')
+    if not isinstance(icons,dict) or any((g not in groups and g!=owner) or i not in ICONS for g,i in icons.items()):
+        raise ValueError('group_icons: Gruppe (oder owner_name) mit Icon '+', '.join(ICONS)+'.')
+    renames=value.get('rename_groups',{})
+    if not isinstance(renames,dict) or any(new not in groups for new in renames):raise ValueError('rename_groups: neuer Name muss in groups stehen.')
+    for old in renames.values():_text(old,'rename_groups',30)
+    if len(set(renames.values()))!=len(renames) or set(renames.values())&(set(groups)|{owner}):
+        raise ValueError('rename_groups: alte Namen muessen eindeutig und nicht mehr in Benutzung sein.')
     grants=value.get('group_grants',{})
     if not isinstance(grants,dict) or any(actor not in groups for actor in grants):raise ValueError('group_grants: unbekannte Rolle.')
     for actor,targets in grants.items():
@@ -97,7 +107,7 @@ def structure(template):
 
 def pending_settings(template):
     t=validate(template);pending=[]
-    for k in ('server_name','allow_temporary_channels','group_grants','ordered','group_profiles','owner_name'):
+    for k in ('server_name','allow_temporary_channels','group_grants','ordered','group_profiles','owner_name','group_icons','rename_groups'):
         if k in t: pending.append(dict(setting=k,desired=t[k]))
     for c in t['channels']:
         for k in ('default','muted','category','spacer','rename_from','access'):
@@ -117,9 +127,11 @@ def paddy():
     restricted={'▸ Admin Terminal':team[:2],'▸ Staff Only':team,
                 '▸ Private Lobby':team+[GROUPS[6]],'▸ Recording':team+[GROUPS[5]],'▸ Co-Stream Booth':team+[GROUPS[5]]}
     result=dict(schema=SCHEMA,name='PaddyZockt Network',server_name='📡 PaddyZockt.fun Network',
-                allow_temporary_channels=False,ordered=True,owner_name='👑 Owner',groups=list(GROUPS),channels=[],
+                allow_temporary_channels=False,ordered=True,owner_name=OWNER,groups=list(GROUPS),channels=[],
                 group_profiles={GROUPS[0]:'admin',GROUPS[1]:'moderator'},
                 group_grants={GROUPS[0]:list(GROUPS[1:]),GROUPS[1]:[GROUPS[2],GROUPS[3]]})
+    result['group_icons']=dict(GROUP_ICONS)
+    result['rename_groups']=dict(GROUP_RENAMES)
     for name,desc,parent in CHANNELS:
         c=dict(id=ids[name],name=name,description=desc,parent=ids.get(parent),access='restricted' if name in restricted else 'public')
         if name in restricted:c['allowed_groups']=restricted[name]
@@ -132,7 +144,7 @@ def paddy():
 
 AI_PROMPT='''Erstelle eine TeamSpeak-Servervorlage für TeamSpeak Forge. Frage zuerst nach Serverzweck, Sprache, Gruppen, Channelstruktur, Beschreibungen und gewünschten Zugängen. Frage konkret nach Standardchannel, AFK, Kategorien, privaten Bereichen und temporären Channels. Erfinde keine fehlenden Sicherheitsentscheidungen.
 Gib danach ausschließlich JSON ohne Markdown aus. Schema: teamspeak-forge-template/v1.
-Erlaubte oberste Felder: schema, name, description (optional), server_name (optional), allow_temporary_channels (optional bool), owner_name (optional, max. 30: neuer Name der bestehenden Owner-Gruppe; ihre Rechte und Mitglieder bleiben unveraendert), ordered (optional bool: Reihenfolge der Channels wie in der Liste herstellen), group_profiles (optional: Objekt Gruppe -> "admin" oder "moderator"; nur Gruppen aus groups), groups (Liste eindeutiger Gruppennamen, max. 100), group_grants (optional: Objekt Rolle -> Liste vergebbarer Gruppen; Rollen und Ziele aus groups, keine Selbstvergabe, niemals Server Admin; nur explizit gewünschte Vergaben; Entzug bleibt geschützten Ownern vorbehalten), channels (1-200 Objekte).
+Erlaubte oberste Felder: schema, name, description (optional), server_name (optional), allow_temporary_channels (optional bool), owner_name (optional, max. 30: neuer Name der bestehenden Owner-Gruppe; ihre Rechte und Mitglieder bleiben unveraendert), group_icons (optional: Objekt Gruppe oder owner_name -> eines von crown, shield, hammer, headset, sprout, robot, camera, lock; Gruppennamen dann ohne Emojis), rename_groups (optional: Objekt neuer Name -> bisheriger Name einer bestehenden Gruppe), ordered (optional bool: Reihenfolge der Channels wie in der Liste herstellen), group_profiles (optional: Objekt Gruppe -> "admin" oder "moderator"; nur Gruppen aus groups), groups (Liste eindeutiger Gruppennamen, max. 100), group_grants (optional: Objekt Rolle -> Liste vergebbarer Gruppen; Rollen und Ziele aus groups, keine Selbstvergabe, niemals Server Admin; nur explizit gewünschte Vergaben; Entzug bleibt geschützten Ownern vorbehalten), channels (1-200 Objekte).
 Channel: id (eindeutig, Kleinbuchstaben/Ziffern/_/-, beginnt mit Buchstabe, max. 48), name (global eindeutig, max. 128 Zeichen), description (optional, max. 2048), parent (null oder ID eines vorher definierten Channels), access (public/restricted), allowed_groups (nur bei restricted, nicht leer; Gruppen aus groups oder Server Admin), default/muted/category/spacer (optional bool), rename_from (optional: bisheriger Name eines bestehenden Channels, der umbenannt werden soll). Ueberschriften als Spacer anlegen statt als Eltern-Channel: spacer true, parent null, access public, Name wie [cspacer1]UEBERSCHRIFT; Trennlinie als [*spacer1]_ mit eindeutiger Nummer. Maximal ein default, öffentlich, keine Kategorie, parent null. Keine Steuerzeichen. Keine unbekannten Felder.
 Keine Befehle, Skripte, Zugangsdaten, Hostnamen oder API-Schlüssel einfügen. Die Vorlage ist eine Sollbeschreibung, keine Erlaubnis für Liveänderungen. Die vollständige Setup-Vorschau plant Struktur, Servername, Beschreibungen, Standardstatus, Stummschaltung, Kategorien und unterstützte Rechte gemeinsam. Managed-Zugänge werden benutzerbezogen gesetzt und benötigen für spätere Gruppenwechsel einen laufenden Abgleich; das Tool verlangt hierfür eine ausdrückliche Bestätigung. Vorlagenimport allein führt nichts aus. Ein Abgleich kann im geöffneten Manager laufen; ein dauerhaft laufender Serverdienst muss separat eingerichtet werden. Ohne Abgleich bleiben zuletzt gespeicherte Zugänge bestehen. Die Profile admin und moderator vergeben feste Verwaltungsrechte unterhalb der Owner-Rechte. Sichtbarkeit ist noch nicht umgesetzt. Explizite group_grants werden separat geplant; nicht geschachtelte Vergabemengen werden blockiert.
 Beispiel:\n'''+dumps(example())

@@ -6,6 +6,20 @@ from services import inventory, digest, Workflows, SetupFailure, error_codes
 from template_model import validate
 from rights import collect, plan_rights, RightsWorkflow
 from profiles import PROFILES
+from icons import png, permission_value
+
+
+def icon_operations(snapshot,template,owner_id):
+    """Welche Gruppen brauchen noch ihr Icon? Verglichen wird als 32-Bit-Zahl ohne Vorzeichen."""
+    result=[];blockers=[]
+    for name,icon in template.get('group_icons',{}).items():
+        gid=owner_id if name==template.get('owner_name') else snapshot['groups'].get(name)
+        if gid is None:
+            blockers.append('Gruppe fuer Icon fehlt: '+name);continue
+        current=snapshot['group_permissions'][gid].get('i_icon_id',{}).get('value')
+        if current is None or current%2**32!=permission_value(icon)%2**32:
+            result.append(dict(group=name,sgid=gid,icon=icon))
+    return result,blockers
 
 
 def order_operations(rows,template,channel_ids):
@@ -62,8 +76,15 @@ class ProjectedQuery:
         for c in self.state['channels']:channels.setdefault(c['channel_name'],[]).append(c)
         next_gid=max([int(g['sgid']) for g in state['groups']]+[0])+1
         next_cid=max([int(c['cid']) for c in state['channels']]+[0])+1
+        self.group_renames=[]
         for name in template['groups']:
             matches=groups.get(name,[])
+            old=template.get('rename_groups',{}).get(name)
+            if not matches and old and groups.get(old):
+                matches=groups[old]
+                if len(matches)==1:
+                    self.group_renames.append(dict(sgid=str(matches[0]['sgid']),old=old,new=name))
+                    matches[0]['name']=name
             if len(matches)>1:raise ValueError('Ambiguous regular group: '+name)
             if matches:self.group_ids[name]=str(matches[0]['sgid'])
             else:
@@ -217,6 +238,11 @@ class TemplateSetupWorkflow:
         edits.extend(copy.deepcopy(model.edits))
         order=order_operations(model.state['channels'],self.template,model.channel_ids)
         rename,rename_blockers=owner_rename(state['groups'],self.template,self.protected_ids)
+        icons,icon_blockers=[],[]
+        if self.template.get('group_icons'):
+            if 'i_icon_id' not in catalog:icon_blockers.append('Server permission catalog lacks: i_icon_id')
+            elif len(self.protected_ids)==1:icons,icon_blockers=icon_operations(snapshot,self.template,self.protected_ids[0])
+            else:icon_blockers.append('Gruppenicons brauchen genau eine ausgewaehlte Owner-Gruppe.')
         identities={str(c['cid']):dict(name=c['channel_name']) for c in state['channels']}
         for cid in set(model.channel_ids.values())-set(model.created_channels):
             rows=model.observed_channel_info[cid]
@@ -225,10 +251,10 @@ class TemplateSetupWorkflow:
         return dict(format='teamspeak-forge-full-setup/v1',target=dict(host=self.target.host,port=self.target.port,sid=self.target.sid),
             server_uid=state['uid'],template_sha256=digest(self.template),protected_ids=list(self.protected_ids),
             baseline=digest(stable_structure(state)),existing_identities=identities,
-            structure=model.structure,channel_edits=edits,order_operations=order,owner_rename=rename,
+            structure=model.structure,channel_edits=edits,order_operations=order,owner_rename=rename,group_renames=model.group_renames,icon_operations=icons,
             projected_rights=rights,reviewed_effects=logical_operations(rights['operations'],snapshot,self.template),
             future_user_guards=guards,reviewed_guards=logical_operations(guards,snapshot,self.template),
-            blockers=rights['blockers']+guard_blockers+rename_blockers,access_mode='managed-client-acl',requires_continuous_sync=any(
+            blockers=rights['blockers']+guard_blockers+rename_blockers+icon_blockers,access_mode='managed-client-acl',requires_continuous_sync=any(
                 c['access']=='restricted' or c.get('category') or c.get('muted') for c in self.template['channels']) or 'group_grants' in self.template or 'allow_temporary_channels' in self.template,
             notice='Ordinary private channels are configured as joinable/unlimited after access restrictions; the schema has no custom capacity field. Managed ACL: the template is applied once. Later membership/new-user changes require a running, separately approved synchronizer. No service is installed by setup. Projected defaults are revalidated after object creation. Effective permissions require live acceptance.')
     def apply(self,plan,backup_path,confirmation='',dry_run=True,managed_ack=False):
@@ -291,11 +317,12 @@ class TemplateSetupWorkflow:
                 last='channeledit'
                 self.q.mutate(last,cid=channel_ids[step['channel']],channel_order=int(channel_ids[step['after']]) if step['after'] else 0)
                 completed+=1
-            if current['owner_rename']:
-                stage='owner_rename';rename=current['owner_rename']
+            stage='group_rename'
+            for rename in current['group_renames']+([current['owner_rename']] if current['owner_rename'] else []):
+                self.note('Template setup: Gruppe umbenennen '+rename['new'])
                 last='servergrouprename';self.q.mutate(last,sgid=rename['sgid'],name=rename['new'])
                 if [g['name'] for g in self.q.run('servergrouplist') if str(g['sgid'])==rename['sgid']]!=[rename['new']]:
-                    raise ValueError('Owner group rename not verified.')
+                    raise ValueError('Group rename not verified.')
                 completed+=1
             stage='rights_preflight'
             actual=collect(self.q,self.policy,self.protected_ids,self.progress)
@@ -327,8 +354,19 @@ class TemplateSetupWorkflow:
             # Eben frisch gelesen und gleich danach komplett geprueft: nicht doppelt lesen.
             rw.apply_verified(rights,backup_path,recheck=False,verify=False)
             completed+=len(rights['operations'])
+            stage='group_icons'
+            uploaded=set()
+            for item in current['icon_operations']:
+                self.note('Template setup: Icon '+item['group'])
+                if item['icon'] not in uploaded:
+                    last='ftinitupload';self.q.upload_icon(png(item['icon']));uploaded.add(item['icon'])
+                last='servergroupaddperm'
+                # Neu angelegte Gruppen haben erst jetzt ihre echte ID.
+                sgid=self.protected_ids[0] if item['group']==self.template.get('owner_name') else group_ids[item['group']]
+                self.q.mutate(last,sgid=sgid,permsid='i_icon_id',permvalue=permission_value(item['icon']),permskip=0,permnegated=0)
+                completed+=1
             stage='final_verification';final=self.preview()
-            if final['structure'] or final['channel_edits'] or final['order_operations'] or final['owner_rename'] or final['projected_rights']['operations'] or final['future_user_guards'] or final['blockers']:
+            if final['structure'] or final['channel_edits'] or final['order_operations'] or final['owner_rename'] or final['group_renames'] or final['icon_operations'] or final['projected_rights']['operations'] or final['future_user_guards'] or final['blockers']:
                 raise ValueError('Template final verification still contains differences.')
             self.audit.emit('full_setup_configured_values_verified',count=completed)
             return dict(applied=completed,configured_values_verified=True,effective_permissions_verified=False,

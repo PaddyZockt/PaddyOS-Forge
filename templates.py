@@ -56,5 +56,10 @@ RENAMES = {
 }
 
 # Safe starter groups. Existing Server Admin is retained for ownership.
-GROUPS = ['🛡️ Administrator','🔨 Moderator','🎧 Community Member',
-          '🌱 Newcomer','🤖 Bot','🎥 Stream Guest','🔒 Private Access']
+OWNER = 'Owner'
+GROUPS = ['Administrator','Moderator','Community Member',
+          'Newcomer','Bot','Stream Guest','Private Access']
+GROUP_ICONS = {OWNER:'crown','Administrator':'shield','Moderator':'hammer','Community Member':'headset',
+               'Newcomer':'sprout','Bot':'robot','Stream Guest':'camera','Private Access':'lock'}
+# Neuer Name -> frueherer Name mit Emoji (das Symbol kommt jetzt als echtes Gruppenicon)
+GROUP_RENAMES = {name:emoji+' '+name for name,emoji in zip(GROUPS,['🛡️','🔨','🎧','🌱','🤖','🎥','🔒'])}

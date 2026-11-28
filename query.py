@@ -3,16 +3,18 @@ import codecs
 import base64
 import hashlib
 import re
+import socket
 import time
+import zlib
 from pathlib import Path
 import os
 
 READS = {'serverinfo','servergrouplist','channellist','clientlist','clientdblist',
          'servergrouppermlist','servergroupclientlist','channelinfo','channelpermlist',
          'whoami','serversnapshotcreate','version','permissionlist','clientpermlist','channelclientpermlist',
-         'channelgrouplist','channelgrouppermlist','clientinfo','clientdbinfo','servergroupsbyclientid','instanceinfo'}
+         'channelgrouplist','channelgrouppermlist','clientinfo','clientdbinfo','servergroupsbyclientid','instanceinfo','ftgetfileinfo'}
 WRITES = {'channelmove','channeldelete','servergroupdel','clientmove','servergroupadd','channelcreate','channeledit','servergroupaddclient',
-          'servergroupdelclient','serversnapshotdeploy','channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','servergroupaddperm','servergrouprename'}
+          'servergroupdelclient','serversnapshotdeploy','channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','servergroupaddperm','servergrouprename','ftinitupload'}
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 
 def escape(value):
@@ -57,6 +59,7 @@ class Query:
         import paramiko
         if fingerprint and not re.fullmatch(r'SHA256:[A-Za-z0-9+/]{43}', fingerprint):
             raise ValueError('SSH-Fingerprint muss SHA256:… sein (ohne =).')
+        self.host = host
         self.client = paramiko.SSHClient()
         # In interactive app mode every received key passes the app's trust gate,
         # before SSHClient begins password authentication. No AutoAddPolicy.
@@ -201,10 +204,32 @@ class Query:
         return command+''.join(' '+k+'='+escape(v) for k,v in fields.items())
 
     def mutate(self, command, **kwargs):
-        if command not in WRITES-{'serversnapshotdeploy'}: raise ValueError('Nicht erlaubte Änderung.')
+        if command not in WRITES-{'serversnapshotdeploy','ftinitupload'}: raise ValueError('Nicht erlaubte Änderung.')
         from rights_transport import validate_write
         validate_write(command,kwargs)
         return parse_rows(self._write_exchange(command,self._command(command,kwargs),kwargs))
+
+    def upload_icon(self, data):
+        """Laedt ein Icon in den virtuellen Server hoch und prueft, dass es vollstaendig ankam."""
+        name='/icon_'+str(zlib.crc32(data))
+        fields=dict(clientftfid=1+zlib.crc32(data)%60000,name=name,cid=0,cpw='',size=len(data),overwrite=1,resume=0)
+        from rights_transport import validate_write
+        validate_write('ftinitupload',fields)
+        rows=parse_rows(self._write_exchange('ftinitupload',self._command('ftinitupload',fields),fields))
+        if len(rows)!=1 or not rows[0].get('ftkey') or not str(rows[0].get('port','')).isdigit():
+            raise ValueError('Icon-Upload wurde vom Server nicht angenommen.')
+        # Die Datei selbst geht ueber einen zweiten Anschluss (Standard 30033) an denselben Server.
+        with socket.create_connection((self.host,int(rows[0]['port'])),timeout=10) as connection:
+            connection.sendall(rows[0]['ftkey'].encode('ascii')+data)
+            connection.shutdown(socket.SHUT_WR)
+        for attempt in range(5):
+            try:
+                info=self.run('ftgetfileinfo',cid=0,cpw='',name=name)
+            except QueryError:
+                info=[]
+            if info and str(info[0].get('size'))==str(len(data)):return
+            time.sleep(1)
+        raise ValueError('Hochgeladenes Icon konnte nicht bestaetigt werden. Ist der Dateiuebertragungs-Port erreichbar?')
 
     def snapshot(self):
         # Snapshot is opaque Query wire text, not a `snapshot=` property.

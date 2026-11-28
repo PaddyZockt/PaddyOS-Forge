@@ -28,7 +28,7 @@ class DesktopDataTests(unittest.TestCase):
         result=analyze_native(paddy())
         self.assertFalse(result['compatible_join_ladder'])
         self.assertFalse(result['live_ready'])
-        self.assertTrue(any('🔒 Private Access' in x['only_left']+x['only_right'] for x in result['conflicts']))
+        self.assertTrue(any('Private Access' in x['only_left']+x['only_right'] for x in result['conflicts']))
     def test_nested_sets_produce_ordered_levels(self):
         t=example();t['groups']=['Member','Moderator']
         t['channels'][0].update(access='restricted',allowed_groups=['Member','Moderator'])

@@ -33,7 +33,7 @@ class RightsFake:
         self.members={'6':['100'],'10':['101','103'],'11':['102','103'],'8':['104']}
         self.clients={str(i):{'cldbid':str(i),'client_unique_identifier':'uid'+str(i)} for i in range(100,105)}
         names=[JOIN,NEEDED,TALK,TALKER,TEMP,'i_permission_modify_power','i_group_modify_power','i_group_needed_member_add_power','i_group_member_add_power','i_group_member_remove_power','i_group_needed_member_remove_power','i_group_needed_modify_power']
-        names+=sorted({p for profile in PROFILES.values() for p in profile}-set(names))
+        names+=sorted({p for profile in PROFILES.values() for p in profile}-set(names))+['i_icon_id']
         self.catalog=[dict(permid=str(i+1),permname=n) for i,n in enumerate(names)]
         self.gp={g['sgid']:{} for g in self.groups}
         self.gp['6']={JOIN:dict(value=75,skip=1,negated=0),'i_permission_modify_power':dict(value=75,skip=0,negated=0)}
@@ -72,6 +72,7 @@ class RightsFake:
         if cmd=='clientlist':return copy.deepcopy(self.online)
         raise AssertionError(cmd)
     def tune_throttle(self):return 0
+    def upload_icon(self,data):self.calls.append(('upload_icon',{'size':len(data)}));self.uploads=getattr(self,'uploads',[])+[data]
     def snapshot(self):self.calls.append(('snapshot',{}));return PAYLOAD
     def mutate(self,cmd,**kw):
         validate_write(cmd,kw)
