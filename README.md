@@ -28,7 +28,9 @@
 
 ## Starten
 
-**Fertiges Programm:** ZIP aus den Releases herunterladen, entpacken, `PaddyOSForge.exe` starten. Die Datei ist nicht signiert, Windows SmartScreen kann deshalb warnen. Die Prüfsumme liegt als `.sha256` daneben.
+**Fertiges Programm:** ZIP aus den [Releases](https://github.com/PaddyZockt/PaddyOS-Forge/releases) herunterladen, entpacken, `PaddyOSForge.exe` starten. Die Prüfsumme liegt als `.sha256` daneben.
+
+> **Warnungen von Windows oder Virenscannern:** Die Datei ist noch nicht signiert. Windows SmartScreen kann deshalb warnen, und einzelne Virenscanner können sie melden (Version 0.9.0 wurde von Malwarebytes als `RiskWare.Downloader.Python` eingestuft). Schalte deinen Schutz dafür nicht ab. Nimm stattdessen den Weg über den Quellcode oder melde die Erkennung als [Issue](https://github.com/PaddyZockt/PaddyOS-Forge/issues).
 
 **Aus dem Quellcode** (Python 3.12 oder neuer):
 
