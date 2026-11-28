@@ -25,6 +25,17 @@ jobs:
         run: pip install --no-cache-dir --no-binary pyinstaller -r requirements-build.txt
         env:
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
+      - name: Nachweis, dass der Starter wirklich selbst kompiliert ist
+        shell: pwsh
+        run: |
+          pip download --no-deps --only-binary=:all: pyinstaller==6.22.3 -d offiziell
+          python -m zipfile -e (Get-ChildItem offiziell/*.whl).FullName offiziell/inhalt
+          $eigen = python -c "import PyInstaller, pathlib; print(pathlib.Path(PyInstaller.__file__).parent / 'bootloader' / 'Windows-64bit-intel' / 'runw.exe')"
+          $a = (Get-FileHash $eigen).Hash
+          $b = (Get-FileHash offiziell/inhalt/PyInstaller/bootloader/Windows-64bit-intel/runw.exe).Hash
+          "eigener Starter:    $a"
+          "offizieller Starter: $b"
+          if ($a -eq $b) { throw 'Der Starter ist identisch mit dem offiziellen.' }
       - name: Alle Tests, auch mit Fenster
         run: python -m unittest discover -s tests -v
         env:
