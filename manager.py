@@ -2,6 +2,7 @@
 import json
 import os
 import queue
+import sys
 import threading
 import time
 from datetime import datetime
@@ -555,11 +556,28 @@ class Manager(Wizard,Desktop,Base):
                                              defaultextension='.json',initialfile='acl.json',filetypes=[('JSON','*.json')])
             if path:
                 Path(path).write_text(json.dumps(config,ensure_ascii=False,indent=2),encoding='utf-8')
-                self.status.set('Serverdienst vorbereitet, nicht installiert oder aktiviert. Siehe SERVERDIENST.md.')
+                self.status.set('Serverdienst vorbereitet, nicht installiert oder aktiviert. Siehe docs/SERVERDIENST.md.')
         self.launch(lambda q,w:RightsWorkflow(q,w.target,self.audit,w.template,protected,lambda msg:self.events.put(('progress',msg))).preview(),done)
 
     def show_log(self):
         p=DATA/'audit.jsonl'
         self.text_window('Protokoll',p.read_text(encoding='utf-8')[-150000:] if p.exists() else 'Noch keine Vorgänge.')
 
-if __name__=='__main__': Manager().mainloop()
+def selftest():
+    """Prueft, ob das gebaute Programm vollstaendig ist: Fenster, Logo, SSH und Icons. Ohne Netzwerk."""
+    global DATA
+    import tempfile
+    import paramiko  # noqa: F401 - fehlt die Bibliothek im Paket, scheitert der Selbsttest
+    from icons import ICONS, png
+    with tempfile.TemporaryDirectory() as folder:
+        DATA=Path(folder)
+        app=Manager();app.update()
+        complete=hasattr(app,'logo_image') and (ASSETS/'paddyos.ico').is_file() and all(png(name) for name in ICONS)
+        for job in app.tk.call('after','info'):app.after_cancel(job)
+        app.destroy()
+    return 0 if complete else 1
+
+
+if __name__=='__main__':
+    if '--selftest' in sys.argv[1:]:sys.exit(selftest())
+    Manager().mainloop()

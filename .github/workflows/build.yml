@@ -1,0 +1,78 @@
+# Baut die Windows-EXE auf GitHub. Ein Tag wie v0.9.0 erzeugt zusaetzlich einen Release-Entwurf.
+name: Windows-EXE
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Standard: nur lesen. Schreibrechte bekommt allein der Release-Schritt.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements-build.txt
+      - name: Alle Tests, auch mit Fenster
+        run: python -m unittest discover -s tests -v
+        env:
+          TSFORGE_GUI_TESTS: "1"
+      - name: Versionsnummer lesen
+        id: version
+        shell: pwsh
+        run: |
+          $version = python -c "import version; print(version.VERSION)"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME passt nicht zu version.py ($version)."
+          }
+      - name: EXE bauen
+        run: >
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name PaddyOSForge
+          --icon assets/paddyos.ico --add-data "assets;assets" manager.py
+      - name: Gebautes Programm starten und pruefen
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/PaddyOSForge/PaddyOSForge.exe -ArgumentList '--selftest' -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'Selbsttest haengt.' }
+          if ($p.ExitCode -ne 0) { throw "Selbsttest fehlgeschlagen: $($p.ExitCode)" }
+      - name: Paket schnueren
+        shell: pwsh
+        run: |
+          Copy-Item README.md, LICENSE dist/PaddyOSForge/
+          Copy-Item examples dist/PaddyOSForge/examples -Recurse
+          $zip = "PaddyOSForge-${{ steps.version.outputs.version }}-windows.zip"
+          Compress-Archive -Path dist/PaddyOSForge -DestinationPath $zip
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $zip" | Set-Content "$zip.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PaddyOSForge-windows
+          path: |
+            PaddyOSForge-*.zip
+            PaddyOSForge-*.zip.sha256
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: PaddyOSForge-windows
+      - name: Release als Entwurf anlegen (Veroeffentlichen bleibt Handarbeit)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" PaddyOSForge-*.zip PaddyOSForge-*.zip.sha256
+          --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "PaddyOS Forge ${GITHUB_REF_NAME#v}"
+          --notes "Testversion. ZIP entpacken und PaddyOSForge.exe starten. Die Datei ist nicht signiert, Windows kann deshalb warnen."
