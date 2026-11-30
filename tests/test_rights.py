@@ -75,7 +75,7 @@ class RightsFake:
     def upload_icon(self,data):self.calls.append(('upload_icon',{'size':len(data)}));self.uploads=getattr(self,'uploads',[])+[data]
     def snapshot(self):self.calls.append(('snapshot',{}));return PAYLOAD
     def mutate(self,cmd,**kw):
-        validate_write(cmd,kw)
+        validate_write(cmd,kw,getattr(self,'base_allowed',()))
         self.calls.append((cmd,copy.deepcopy(kw)));self.writes.append((cmd,copy.deepcopy(kw)))
         if self.fail_write:raise ConnectionError('lost')
         if cmd in ('channeladdperm','channelclientaddperm','clientaddperm'):

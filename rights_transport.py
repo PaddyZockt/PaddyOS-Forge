@@ -1,6 +1,6 @@
 """A narrow write allowlist for configuration/ACL operations, not arbitrary Query."""
 
-def validate_write(command,fields):
+def validate_write(command,fields,base_allowed=()):
     if command not in {'channeladdperm','channelclientaddperm','clientaddperm','serveredit','clientedit','channeledit','clientmove','servergroupaddperm','channeldelete','servergroupdel','channelmove','servergrouprename','ftinitupload'}:return
     if command in ('channeladdperm','channelclientaddperm','clientaddperm'):
         target={'channeladdperm':{'cid'},'channelclientaddperm':{'cid','cldbid'},'clientaddperm':{'cldbid'}}[command]
@@ -18,6 +18,11 @@ def validate_write(command,fields):
         from management import GROUP_PERMISSIONS
         from profiles import profile_allows
         if profile_allows(fields):return
+        from basic_rights import is_basic
+        if (set(fields)=={'sgid','permsid','permvalue','permnegated','permskip'} and type(fields['permvalue']) is int
+                and (fields['permsid'],fields['permvalue']) in base_allowed and is_basic(fields['permsid'])
+                and fields['permskip']==0 and fields['permnegated']==0 and str(fields['sgid']).isdigit() and int(fields['sgid'])>0):
+            return
         if fields.get('permsid')=='i_icon_id':
             from icons import ICONS,permission_value
             if set(fields)!={'sgid','permsid','permvalue','permnegated','permskip'} or fields['permvalue'] not in {permission_value(n) for n in ICONS} or fields['permnegated']!=0 or fields['permskip']!=0 or not str(fields['sgid']).isdigit() or int(fields['sgid'])<1:

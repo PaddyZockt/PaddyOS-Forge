@@ -6,6 +6,7 @@ from services import inventory, digest, Workflows, SetupFailure, error_codes
 from template_model import validate
 from rights import collect, plan_rights, RightsWorkflow
 from profiles import PROFILES
+from basic_rights import basic_rights
 from icons import png, permission_value
 
 
@@ -156,6 +157,16 @@ def logical_operations(operations,snapshot,template):
 
 def future_user_guards(snapshot,template):
     operations=[];blockers=[]
+    guest=basic_rights(snapshot['group_permissions'].get(snapshot['default_server_group'],{}))
+    for name in template['groups']:
+        gid=snapshot['groups'][name]
+        if gid in snapshot['protected_groups'] or gid==snapshot['default_server_group']:continue
+        own=PROFILES.get(template.get('group_profiles',{}).get(name),{})
+        for permission,value in guest.items():
+            # Nur Fehlendes ergaenzen: eigene Einstellungen der Gruppe bleiben erhalten.
+            if permission in own or permission in snapshot['group_permissions'][gid]:continue
+            operations.append(dict(command='servergroupaddperm',fields=dict(sgid=gid,permsid=permission,permvalue=value,permskip=0,permnegated=0),
+                reason=f'Grundrecht wie Gaeste: {name}'))
     for name,profile in template.get('group_profiles',{}).items():
         gid=snapshot['groups'][name]
         if gid in snapshot['protected_groups'] or gid==snapshot['default_server_group']:
@@ -338,15 +349,21 @@ class TemplateSetupWorkflow:
             stage='future_user_protection'
             from rights import permission_map,rows
             guard_catalog={str(r['permid']):r['permname'] for r in self.q.run('permissionlist')} if guards else {}
-            for guard in guards:
-                last=guard['command'];self.q.mutate(last,**guard['fields']);completed+=1
-                gid=str(guard['fields']['sgid'])
+            # Der Schreibschutz laesst als Grundrecht nur genau die Werte der Gast-Gruppe durch.
+            self.q.base_allowed=frozenset(basic_rights(actual['group_permissions'].get(actual['default_server_group'],{})).items())
+            by_group={}
+            for guard in guards:by_group.setdefault(str(guard['fields']['sgid']),[]).append(guard)
+            for gid,group_guards in by_group.items():
+                for guard in group_guards:
+                    last=guard['command'];self.q.mutate(last,**guard['fields']);completed+=1
+                # Einmal je Gruppe zuruecklesen statt nach jedem einzelnen Recht.
                 info=permission_map(rows(self.q,'servergrouppermlist',sgid=gid),guard_catalog)
-                wanted=dict(value=guard['fields']['permvalue'],skip=guard['fields']['permskip'],negated=0)
-                name=guard['fields']['permsid']
-                if info.get(name)!=wanted:raise ValueError('Template group safeguard not verified.')
-                actual['group_permissions'][gid][name]=wanted
-                if name=='i_group_needed_modify_power':actual['group_metadata'][gid]['needed_modify']=wanted['value']
+                for guard in group_guards:
+                    wanted=dict(value=guard['fields']['permvalue'],skip=guard['fields']['permskip'],negated=0)
+                    name=guard['fields']['permsid']
+                    if info.get(name)!=wanted:raise ValueError('Template group safeguard not verified: '+name)
+                    actual['group_permissions'][gid][name]=wanted
+                    if name=='i_group_needed_modify_power':actual['group_metadata'][gid]['needed_modify']=wanted['value']
             rights=plan_rights(actual,self.policy)
             stage='rights_apply'
             # Reuse the same mandatory backup for the complete transaction.

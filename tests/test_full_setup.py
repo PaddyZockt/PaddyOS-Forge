@@ -31,7 +31,7 @@ class FullFake(RightsFake):
         else:index=next(i for i,c in enumerate(self.channels) if c['cid']==after)+1
         self.channels.insert(index,row)
     def mutate(self,cmd,**fields):
-        validate_write(cmd,fields)
+        validate_write(cmd,fields,getattr(self,'base_allowed',()))
         if cmd=='channeledit' and 'channel_order' in fields:
             self.calls.append((cmd,copy.deepcopy(fields)));self.writes.append((cmd,copy.deepcopy(fields)))
             self.place(str(fields['cid']),str(fields['channel_order']));return []

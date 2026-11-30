@@ -54,6 +54,8 @@ class Query:
     FASTEST_INTERVAL = 0.35
     FLOOD_ERROR = 524
     interval = SAFE_INTERVAL
+    # Vom Einrichtungsablauf freigegebene (Recht, Wert)-Paare der Gast-Gruppe.
+    base_allowed = frozenset()
 
     def __init__(self, host, port, username, password, fingerprint=None, trust_handler=None):
         import paramiko
@@ -206,7 +208,7 @@ class Query:
     def mutate(self, command, **kwargs):
         if command not in WRITES-{'serversnapshotdeploy','ftinitupload'}: raise ValueError('Nicht erlaubte Änderung.')
         from rights_transport import validate_write
-        validate_write(command,kwargs)
+        validate_write(command,kwargs,self.base_allowed)
         return parse_rows(self._write_exchange(command,self._command(command,kwargs),kwargs))
 
     def upload_icon(self, data):

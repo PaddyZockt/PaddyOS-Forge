@@ -2,7 +2,7 @@
 
 **TeamSpeak-3-Server automatisch einrichten:** Gruppen, Channels, Rechte, Rollen und Gruppenicons aus einer Vorlage. Mit Vorschau, bevor irgendetwas geändert wird.
 
-> **Testversion 0.9.1.** An einem echten Server bisher nur vom Entwickler erprobt. Mach vor dem Einsatz ein eigenes Backup deines Servers.
+> **Testversion 0.9.2.** An einem echten Server bisher nur vom Entwickler erprobt. Mach vor dem Einsatz ein eigenes Backup deines Servers.
 > Inoffizielles Projekt, nicht mit TeamSpeak Systems verbunden. Lizenz: [MIT](LICENSE).
 
 ![Vorschau aller Änderungen](docs/images/vorschau.png)
@@ -48,6 +48,9 @@ Zugänge zu geschützten Channels werden **pro Benutzer** gesetzt. Bekommt spät
 - Oder den vorbereiteten [Serverdienst](docs/SERVERDIENST.md) selbst einrichten. Er wird nicht automatisch installiert.
 
 Ohne Abgleich bleiben die zuletzt gesetzten Zugänge bestehen.
+
+### Rollen bauen auf den Gast-Rechten auf
+Bekommt jemand eine Servergruppe, nimmt TeamSpeak ihn aus der Gast-Gruppe. Forge gibt deshalb jeder Vorlagenrolle zuerst das, was Gäste auf deinem Server dürfen (ohne Verwaltungsrechte), und ergänzt nur, was der Rolle fehlt. Bis Version 0.9.1 fehlte das.
 
 ### Owner behalten alles
 Die gewählte Owner-Gruppe wird nicht eingeschränkt. Sie kann auch Channels betreten, die für andere gesperrt sind. Ob Sperren wirken, prüfst du am besten mit einer zweiten Identität ([Prüfliste](docs/ABNAHME.md)).
