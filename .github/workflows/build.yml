@@ -68,6 +68,22 @@ jobs:
           $p = Start-Process dist/PaddyOSForge/PaddyOSForge.exe -ArgumentList '--selftest' -PassThru
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'Selbsttest haengt.' }
           if ($p.ExitCode -ne 0) { throw "Selbsttest fehlgeschlagen: $($p.ExitCode)" }
+      - name: Update-Probe mit der gebauten EXE
+        shell: pwsh
+        run: |
+          # "installierte" alte Fassung und die neue wie nach dem Download
+          Copy-Item dist/PaddyOSForge probe/installiert -Recurse
+          Copy-Item dist/PaddyOSForge probe/neu -Recurse
+          Set-Content probe/installiert/_internal/alt.txt 'alt'
+          Set-Content probe/installiert/eigene-datei.txt 'bleibt'
+          $p = Start-Process probe/neu/PaddyOSForge.exe -ArgumentList '--apply-update', (Resolve-Path probe/installiert), '0', '--no-restart' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Update-Probe haengt.' }
+          if ($p.ExitCode -ne 0) { throw "Update-Probe fehlgeschlagen: $($p.ExitCode)" }
+          if (Test-Path probe/installiert/_internal/alt.txt) { throw 'Alte Dateien wurden nicht ersetzt.' }
+          if (-not (Test-Path probe/installiert/eigene-datei.txt)) { throw 'Eigene Datei ging verloren.' }
+          if (-not (Test-Path probe/installiert/_vorherige_version/_internal/alt.txt)) { throw 'Sicherung fehlt.' }
+          $s = Start-Process probe/installiert/PaddyOSForge.exe -ArgumentList '--selftest' -PassThru
+          if (-not $s.WaitForExit(90000) -or $s.ExitCode -ne 0) { throw 'Aktualisiertes Programm startet nicht.' }
       - name: Paket schnueren
         shell: pwsh
         run: |

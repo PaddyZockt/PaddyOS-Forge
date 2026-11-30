@@ -72,7 +72,24 @@ class DesktopWorkflowTests(unittest.TestCase):
         self.app.dry.set(False);self.app.refresh_policy_sync();self.wait()
         self.assertEqual(self.q.ccp[(channel,'101')][JOIN]['value'],1)
 
+    def check_update_button_asks_before_doing_anything(self):
+        release=dict(version='99.0.0',notes='Neu',url='x',sha256='0'*64,size=1)
+        self.app.on_update_event(('checked',release))
+        self.assertIn('99.0.0',self.app.update_button.cget('text'))
+        self.assertFalse(self.app.update_busy)
+        with patch('update_ui.webbrowser.open') as browser,patch('update_ui.updater.download') as download:
+            self.answer=False;self.app.update_click()
+            browser.assert_not_called();download.assert_not_called()
+            # Aus dem Quellcode gestartet: nur die Download-Seite, kein Selbstumbau.
+            self.answer=True;self.app.update_click()
+            browser.assert_called_once();download.assert_not_called()
+            self.app.running=True;self.app.dialogs.showinfo=lambda *a,**kw:None
+            self.app.update_click();browser.assert_called_once();self.app.running=False
+        self.app.on_update_event(('checked',None))
+        self.assertIsNone(self.app.update_release)
+
     def test_full_desktop_acceptance(self):
+        self.check_update_button_asks_before_doing_anything()
         self.check_language_theme_and_management_dialog_open()
         self.check_connect_selects_owner_group()
         self.check_complete_paddy_setup_from_ui_including_dry_run()

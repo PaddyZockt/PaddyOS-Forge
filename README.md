@@ -2,7 +2,7 @@
 
 **TeamSpeak-3-Server automatisch einrichten:** Gruppen, Channels, Rechte, Rollen und Gruppenicons aus einer Vorlage. Mit Vorschau, bevor irgendetwas geändert wird.
 
-> **Testversion 0.9.2.** An einem echten Server bisher nur vom Entwickler erprobt. Mach vor dem Einsatz ein eigenes Backup deines Servers.
+> **Testversion 0.10.0.** An einem echten Server bisher nur vom Entwickler erprobt. Mach vor dem Einsatz ein eigenes Backup deines Servers.
 > Inoffizielles Projekt, nicht mit TeamSpeak Systems verbunden. Lizenz: [MIT](LICENSE).
 
 ![Vorschau aller Änderungen](docs/images/vorschau.png)
@@ -38,6 +38,9 @@
 py -3 -m pip install -r requirements.txt
 py -3 manager.py
 ```
+
+## Updates
+Unten links **„Nach Updates suchen“**. Das fertige Programm sucht auch selbst (beim Start und alle 6 Stunden, abschaltbar unter Einstellungen) und fragt dafür nur die Release-Liste dieses Projekts bei GitHub ab. Installiert wird erst nach deinem Ja: Forge lädt das Paket, vergleicht die SHA-256-Prüfsumme, tauscht die Programmdateien und startet neu. Einstellungen und Backups bleiben. Versionen bis 0.9.2 haben noch keinen Updater und müssen einmal von Hand aktualisiert werden.
 
 ## Gut zu wissen
 

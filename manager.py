@@ -12,6 +12,8 @@ from tkinter import ttk, filedialog, messagebox, simpledialog
 from ui_base import Manager as Base
 from desktop_ui import Desktop, Preferences, DialogProxy, localize_window, ASSETS
 from wizard_ui import Wizard
+from update_ui import Updates
+import updater
 from wizard_model import ProgressQuery, describe_write, total_changes, format_duration
 from version import APP_NAME, VERSION
 import theme
@@ -31,7 +33,7 @@ from backup_core import load_snapshot
 
 DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()))) / 'PaddyZocktNetworkManager'
 
-class Manager(Wizard,Desktop,Base):
+class Manager(Updates,Wizard,Desktop,Base):
     def __init__(self):
         DATA.mkdir(parents=True,exist_ok=True)
         self.audit=Audit(DATA/'audit.jsonl')
@@ -59,6 +61,7 @@ class Manager(Wizard,Desktop,Base):
         self.after(60000,self.refresh_policy_sync)
         self.status.set('Bereit. Verbinde dich zuerst mit deinem Server.')
         theme.style_titlebar(self,theme.palette(self.mode))
+        self.init_updates()
 
     def _ui(self):
         self.build_desktop()
@@ -116,6 +119,8 @@ class Manager(Wizard,Desktop,Base):
         self.worker_thread=threading.Thread(target=worker,daemon=True)
         self.worker_thread.start()
 
+    def updates_folder(self):return DATA/'updates'
+
     def close_application(self):
         if self.running or (getattr(self,'worker_thread',None) is not None and self.worker_thread.is_alive()):
             self.dialogs.showinfo('Vorgang läuft','Please wait for the operation to finish.' if self.language=='en' else 'Bitte den laufenden Vorgang zuerst abschließen lassen.');return
@@ -155,6 +160,9 @@ class Manager(Wizard,Desktop,Base):
                     if self.running:self.status.set(payload);self.on_reading(payload)
                 elif kind=='change':
                     self.on_change(*payload)
+                elif kind=='update':
+                    self.on_update_event(payload)
+                    if self.closing.is_set():return
                 elif kind=='diagnostic_report':
                     self.failure_report=payload
                 elif kind=='failure':
@@ -578,6 +586,30 @@ def selftest():
     return 0 if complete else 1
 
 
+def run_apply_update(arguments):
+    """Aufruf durch den Updater: neue Dateien einspielen. Fehler landen im Protokoll und im Fenster."""
+    restart='--no-restart' not in arguments
+    try:
+        updater.apply_update(arguments[0],int(arguments[1]),restart=restart)
+        return 0
+    except Exception as exc:
+        DATA.mkdir(parents=True,exist_ok=True)
+        Audit(DATA/'audit.jsonl').emit('update_failed',error_type=type(exc).__name__)
+        if restart:
+            root=tk.Tk();root.withdraw()
+            messagebox.showerror('Update',f'Das Update wurde nicht eingespielt.\n{exc}\n\nStarte PaddyOS Forge wie gewohnt oder lade die neue Version von der Release-Seite.')
+            root.destroy()
+        return 1
+
+
 if __name__=='__main__':
-    if '--selftest' in sys.argv[1:]:sys.exit(selftest())
-    Manager().mainloop()
+    arguments=sys.argv[1:]
+    if '--selftest' in arguments:sys.exit(selftest())
+    if arguments[:1]==['--apply-update'] and len(arguments)>=3:sys.exit(run_apply_update(arguments[1:]))
+    app=Manager()
+    if '--updated' in arguments:
+        app.status.set(f'Update auf Version {VERSION} eingespielt.')
+    elif getattr(sys,'frozen',False):
+        # Reste eines frueheren Updates entfernen, sobald die neue Version normal startet.
+        updater.cleanup(DATA/'updates',updater.install_folder())
+    app.mainloop()

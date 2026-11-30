@@ -119,6 +119,8 @@ class Desktop:
         for key,name in self.PAGES:nav(side,key,name)
         foot=ttk.Frame(side,style='Side.TFrame');foot.pack(side='bottom',fill='x')
         ttk.Label(foot,text='Version '+VERSION,style='Side.Muted.TLabel').pack(anchor='w',padx=12,pady=(0,6))
+        self.update_button=ttk.Button(foot,style='SideNav.TButton',command=self.update_click)
+        self.bind_text(self.update_button,'Nach Updates suchen');self.update_button.pack(fill='x',pady=1)
         nav(foot,'settings','Einstellungen')
 
         statusbar=ttk.Frame(area,padding=(theme.PAD_WINDOW,12,theme.PAD_WINDOW,0));statusbar.pack(fill='x')
@@ -172,6 +174,9 @@ class Desktop:
         chooser.pack(anchor='w',pady=(4,12));chooser.bind('<<ComboboxSelected>>',self.change_theme)
         dry=ttk.Checkbutton(page,variable=self.dry,command=self.refresh_wizard)
         self.bind_text(dry,'Testlauf: nichts am Server ändern');dry.pack(anchor='w')
+        self.auto_update=tk.BooleanVar(value=self.preferences.data.get('auto_update',True) is not False)
+        auto=ttk.Checkbutton(page,variable=self.auto_update,command=self.save_update_setting)
+        self.bind_text(auto,'Automatisch nach Updates suchen (fragt GitHub beim Start und alle 6 Stunden)');auto.pack(anchor='w',pady=(8,0))
 
         self.build_wizard(self.pages['setup'])
         self.show_page('setup');self.show_step(0)
@@ -199,6 +204,7 @@ class Desktop:
         self.language='en' if self.lang_choice.get()=='English' else 'de'
         self.preferences.save(language=self.language)
         for widget,text in self.ui_labels:widget.configure(text=self.tr(text))
+        if getattr(self,'update_release',None):self.set_update_text(f'Update: {self.update_release["version"]}')
         for key,name in [('status','Status'),('bereich','Bereich'),('befund','Befund')]:self.tree.heading(key,text=self.tr(name))
         self.template_tree.heading('#0',text=self.tr('Channel'));self.template_tree.heading('access',text=self.tr('Zugang'))
         for var in (self.status,self.snapshot_info,self.dashboard,self.connection_text):var.refresh()
@@ -339,3 +345,6 @@ EN.update({'Einrichten':'Set up','Prüfen':'Check','Einstellungen':'Settings','S
 'Danach Rollenwechsel automatisch abgleichen, solange Forge offen ist':'Keep syncing role changes while Forge is open',
 'Testlauf: nichts am Server ändern':'Dry run: change nothing on the server','Protokoll anzeigen':'Show log','○ Nicht verbunden':'○ Not connected',
 'Server wird gelesen':'Reading server','Abschlussprüfung läuft':'Final check running','Verbinde …':'Connecting …','Verbunden.':'Connected.'})
+
+EN.update({'Nach Updates suchen':'Check for updates','Suche …':'Checking …','Lade Update …':'Downloading …',' ist verfügbar. Klicke unten links auf den Update-Knopf.':' is available. Click the update button at the bottom left.',
+'Automatisch nach Updates suchen (fragt GitHub beim Start und alle 6 Stunden)':'Check for updates automatically (asks GitHub at start and every 6 hours)'})
